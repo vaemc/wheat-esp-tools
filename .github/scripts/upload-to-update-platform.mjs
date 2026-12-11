@@ -10,8 +10,9 @@
  *   node .github/scripts/upload-to-update-platform.mjs <version>
  *
  * 可选环境变量：
- *   UPDATE_UPLOAD_TIMEOUT_SEC  单次上传最长秒数（默认 1800）
- *   UPDATE_UPLOAD_RETRIES      失败重试次数（默认 3）
+ *   UPDATE_UPLOAD_TIMEOUT_SEC   单次上传最长秒数（默认 1800）
+ *   UPDATE_UPLOAD_RETRIES       失败重试次数（默认 3）
+ *   UPDATE_UPLOAD_REMOTE_BYTES  超过该大小改为登记 source_url（默认 20MB）
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -33,6 +34,9 @@ const metaPath = ".github/updater-platform.json";
 const assetListPath = ".github/release-assets.txt";
 const uploadTimeoutSec = Number(process.env.UPDATE_UPLOAD_TIMEOUT_SEC || 1800);
 const maxAttempts = Math.max(1, Number(process.env.UPDATE_UPLOAD_RETRIES || 3));
+const remoteThreshold = Number(
+  process.env.UPDATE_UPLOAD_REMOTE_BYTES || 20 * 1024 * 1024
+);
 
 if (!version) {
   console.error("Usage: node upload-to-update-platform.mjs <version>");
@@ -98,35 +102,41 @@ if (!sigPath || !existsSync(sigPath)) {
 const signature = readFileSync(sigPath, "utf8");
 const endpoint = `${baseUrl}/api/ci/${encodeURIComponent(slug)}/releases/${encodeURIComponent(version)}/assets`;
 const fileBytes = statSync(filePath).size;
+const useRemoteUrl =
+  fileBytes >= remoteThreshold &&
+  (meta.url.startsWith("https://") || meta.url.startsWith("http://"));
 
-console.log(`Uploading ${filename} (${fileBytes} bytes) -> ${endpoint}`);
+console.log(
+  useRemoteUrl
+    ? `Registering remote asset ${filename} (${fileBytes} bytes) -> ${endpoint}`
+    : `Uploading ${filename} (${fileBytes} bytes) -> ${endpoint}`
+);
 console.log(`  platform=${meta.platform}`);
-console.log(`  timeout=${uploadTimeoutSec}s retries=${maxAttempts}`);
+console.log(
+  `  mode=${useRemoteUrl ? "source_url" : "file"} timeout=${uploadTimeoutSec}s retries=${maxAttempts}`
+);
+if (useRemoteUrl) {
+  console.log(`  source_url=${meta.url}`);
+}
 
-/**
- * AppImage 等大文件上传时，服务端常等收完 body 才回 headers。
- * Node fetch/undici 默认 headersTimeout 约 5 分钟，会误杀慢速链路。
- * curl 按整次请求计时，更适合 CI 大文件；磁盘直传也不占双倍内存。
- */
 function uploadOnce() {
   const curlBin = osPlatform() === "win32" ? "curl.exe" : "curl";
   const tmp = mkdtempSync(join(tmpdir(), "wheat-upd-"));
   const sigFile = join(tmp, "signature.txt");
   const bodyFile = join(tmp, "response-body.txt");
-
-  // curl -F 路径在 Windows 上用正斜杠更稳
   const curlPath = (p) => p.replace(/\\/g, "/");
 
   try {
     writeFileSync(sigFile, signature, "utf8");
     const args = [
       "-sS",
+      "--http1.1",
       "-X",
       "POST",
       "--connect-timeout",
       "60",
       "--max-time",
-      String(uploadTimeoutSec),
+      String(useRemoteUrl ? Math.min(uploadTimeoutSec, 120) : uploadTimeoutSec),
       "-H",
       `Authorization: Bearer ${token}`,
       "-F",
@@ -135,14 +145,18 @@ function uploadOnce() {
       `signature=<${curlPath(sigFile)};type=text/plain`,
       "-F",
       `filename=${filename}`,
-      "-F",
-      `file=@${curlPath(filePath)};type=application/octet-stream;filename=${filename}`,
-      "-o",
-      curlPath(bodyFile),
-      "-w",
-      "%{http_code}",
-      endpoint,
     ];
+
+    if (useRemoteUrl) {
+      args.push("-F", `source_url=${meta.url}`, "-F", `size=${fileBytes}`);
+    } else {
+      args.push(
+        "-F",
+        `file=@${curlPath(filePath)};type=application/octet-stream;filename=${filename}`
+      );
+    }
+
+    args.push("-o", curlPath(bodyFile), "-w", "%{http_code}", endpoint);
 
     const result = spawnSync(curlBin, args, {
       encoding: "utf8",
