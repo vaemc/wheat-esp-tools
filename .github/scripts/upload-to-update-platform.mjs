@@ -12,7 +12,7 @@
  * 可选环境变量：
  *   UPDATE_UPLOAD_TIMEOUT_SEC   单次上传最长秒数（默认 1800）
  *   UPDATE_UPLOAD_RETRIES       失败重试次数（默认 3）
- *   UPDATE_UPLOAD_REMOTE_BYTES  超过该大小改为登记 source_url（默认 20MB）
+ *   UPDATE_UPLOAD_REMOTE_BYTES  超过该大小改为传 source_url，由更新平台服务器拉取落盘（默认 20MB）
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -108,15 +108,16 @@ const useRemoteUrl =
 
 console.log(
   useRemoteUrl
-    ? `Registering remote asset ${filename} (${fileBytes} bytes) -> ${endpoint}`
+    ? `Requesting server-side fetch of ${filename} (${fileBytes} bytes) -> ${endpoint}`
     : `Uploading ${filename} (${fileBytes} bytes) -> ${endpoint}`
 );
 console.log(`  platform=${meta.platform}`);
 console.log(
-  `  mode=${useRemoteUrl ? "source_url" : "file"} timeout=${uploadTimeoutSec}s retries=${maxAttempts}`
+  `  mode=${useRemoteUrl ? "server_fetch" : "file_upload"} timeout=${uploadTimeoutSec}s retries=${maxAttempts}`
 );
 if (useRemoteUrl) {
   console.log(`  source_url=${meta.url}`);
+  console.log("  file will be stored on Update Platform (/files/...), not linked to GitHub");
 }
 
 function uploadOnce() {
@@ -128,6 +129,10 @@ function uploadOnce() {
 
   try {
     writeFileSync(sigFile, signature, "utf8");
+    // 服务器拉取 GitHub→本机落盘可能较久，给足 max-time。
+    const maxTimeSec = useRemoteUrl
+      ? Math.max(uploadTimeoutSec, 1800)
+      : uploadTimeoutSec;
     const args = [
       "-sS",
       "--http1.1",
@@ -136,7 +141,7 @@ function uploadOnce() {
       "--connect-timeout",
       "60",
       "--max-time",
-      String(useRemoteUrl ? Math.min(uploadTimeoutSec, 120) : uploadTimeoutSec),
+      String(maxTimeSec),
       "-H",
       `Authorization: Bearer ${token}`,
       "-F",
@@ -148,7 +153,7 @@ function uploadOnce() {
     ];
 
     if (useRemoteUrl) {
-      args.push("-F", `source_url=${meta.url}`, "-F", `size=${fileBytes}`);
+      args.push("-F", `source_url=${meta.url}`);
     } else {
       args.push(
         "-F",
