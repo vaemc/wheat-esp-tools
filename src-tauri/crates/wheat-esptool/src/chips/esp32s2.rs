@@ -1,8 +1,6 @@
 //! ESP32-S2 芯片定义。
 
-use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters,
-};
+use super::{read_efuse, ChipDefinition, EfuseField, SpiRegisters, Watchdog, WDT_KEY};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -94,5 +92,31 @@ impl ChipDefinition for Esp32s2 {
             .into(),
         );
         Ok(features)
+    }
+
+    fn usb_otg_supported(&self) -> bool {
+        true
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        const BASE: u32 = 0x3F40_8000;
+        Some(Watchdog {
+            wdt_protect: BASE + 0xAC,
+            wdt_config0: BASE + 0x94,
+            wdt_config1: BASE + 0x98,
+            wdt_key: WDT_KEY,
+            swd_protect: 0,
+            swd_conf: 0,
+            swd_key: 0,
+            swd_auto_feed: 0,
+            has_swd: false,
+            disable_on_usb_jtag: false,
+            reset_on_usb_otg: true,
+        })
+    }
+
+    fn clear_force_download(&self, conn: &mut Connection) -> Result<()> {
+        let _ = conn.write_reg(0x3F40_8128, 0, Some(0x1));
+        Ok(())
     }
 }

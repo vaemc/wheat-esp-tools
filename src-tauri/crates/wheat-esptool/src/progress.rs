@@ -8,9 +8,13 @@
 #[derive(Debug, Clone)]
 pub enum ProgressEvent {
     /// 正在打开串口。
-    OpeningPort { port: String },
+    OpeningPort {
+        port: String,
+    },
     /// 正在复位并同步（use_stub 表示随后会加载 stub）。
-    Connecting { use_stub: bool },
+    Connecting {
+        use_stub: bool,
+    },
     /// 芯片识别完成。
     ChipDetected {
         chip: &'static str,
@@ -19,9 +23,13 @@ pub enum ProgressEvent {
     /// stub 加载完成。
     StubReady,
     /// 波特率已切换。
-    BaudChanged { baud: u32 },
+    BaudChanged {
+        baud: u32,
+    },
     /// Flash 容量探测完成。
-    FlashDetected { size_bytes: u32 },
+    FlashDetected {
+        size_bytes: u32,
+    },
 
     /// 整片擦除开始 / 结束。
     EraseAllStart,
@@ -45,12 +53,20 @@ pub enum ProgressEvent {
         total_bytes: u64,
     },
     /// 正在做 MD5 校验。
-    Verifying { addr: u32 },
+    Verifying {
+        addr: u32,
+    },
     /// 段完成。`skipped` 表示内容一致跳过了写入。
-    SegmentDone { addr: u32, skipped: bool },
+    SegmentDone {
+        addr: u32,
+        skipped: bool,
+    },
 
     /// 读取开始。
-    ReadStart { addr: u32, total_bytes: u64 },
+    ReadStart {
+        addr: u32,
+        total_bytes: u64,
+    },
     /// 读取进度。
     ReadProgress {
         addr: u32,
@@ -58,7 +74,9 @@ pub enum ProgressEvent {
         total_bytes: u64,
     },
     /// 读取完成（已通过 MD5 校验）。
-    ReadDone { total_bytes: u64 },
+    ReadDone {
+        total_bytes: u64,
+    },
 }
 
 /// 进度事件接收器。

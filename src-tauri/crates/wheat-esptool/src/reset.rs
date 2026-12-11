@@ -14,6 +14,8 @@ use serialport::SerialPort;
 use crate::connection::Port;
 use crate::error::Result;
 
+/// Espressif USB VID。
+pub const ESPRESSIF_VID: u16 = 0x303A;
 /// 芯片内置 USB-Serial-JTAG 的 USB PID。
 pub const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 
@@ -201,10 +203,10 @@ impl ResetStrategy for UsbJtagSerialReset {
 /// 收尾复位采用尽力而为：USB 外设在拉 RTS 后可能立即掉线重枚举，后续
 /// DTR/RTS ioctl 常失败（Windows 文案「设备不识别此命令」）；官方 esptool
 /// 同样会吞掉 / 重试这类错误，不应把「读/写已成功」判成整单失败。
-pub fn hard_reset(port: &mut Port, usb_pid: u16) -> Result<()> {
+pub fn hard_reset(port: &mut Port, usb_jtag: bool) -> Result<()> {
     sleep(Duration::from_millis(100));
 
-    if usb_pid == USB_SERIAL_JTAG_PID {
+    if usb_jtag {
         set_dtr_best_effort(port, false);
         sleep(Duration::from_millis(100));
         set_rts_best_effort(port, true);
@@ -223,10 +225,10 @@ pub fn hard_reset(port: &mut Port, usb_pid: u16) -> Result<()> {
 
 /// 按操作系统 / 连接类型构造复位策略序列（依次尝试）。
 pub fn reset_strategy_sequence(
-    usb_pid: u16,
+    usb_jtag: bool,
     mode: ResetBefore,
 ) -> Vec<Box<dyn ResetStrategy + Send>> {
-    if usb_pid == USB_SERIAL_JTAG_PID || mode == ResetBefore::UsbReset {
+    if usb_jtag || mode == ResetBefore::UsbReset {
         return vec![Box::new(UsbJtagSerialReset)];
     }
 

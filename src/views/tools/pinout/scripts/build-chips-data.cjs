@@ -84,6 +84,7 @@ function makeQfn(pinCount, centerPin = null) {
  * Sources (per-chip):
  *   ESP32     :  datasheet v5.2, §3 "Strapping & Configuration"
  *   ESP32-S3  :  datasheet v1.7, §2.4 "Strapping Pins"
+ *   ESP32-S31 :  datasheet v0.6, §3 "启动配置项"
  *   ESP32-C3  :  datasheet v1.7, §2.5 "Strapping Pins"
  *   ESP32-C6  :  datasheet v1.4, §2.6 "Strapping Pins"
  *   ESP32-C5  :  datasheet rev0.4, §2.6 "Strapping Pins"
@@ -105,6 +106,18 @@ const STRAPPING = {
     3: { purpose: "启动 ROM Log 输出口选择 (USB-Serial-JTAG / UART)" },
     45: { default: 0, purpose: "VDD_SPI 电压选择 (0=3.3V / 1=1.8V)" },
     46: { default: 0, purpose: "ROM 启动日志使能 (0=正常输出 / 1=静默)" },
+  },
+  "esp32-s31": {
+    36: { purpose: "VDD_SPI 电压选择 (浮空；0=1.8V / 1=3.3V)" },
+    37: { purpose: "JTAG 信号源选择 (须外部驱动；USB-Serial-JTAG / 普通 JTAG)" },
+    60: {
+      default: 1,
+      purpose: "启动模式选择 (与 GPIO61 共同决定)，并控制 UART0 ROM 日志",
+    },
+    61: {
+      default: 1,
+      purpose: "启动模式选择 (1=SPI Boot / 0=Joint Download，与 GPIO60 配合)",
+    },
   },
   "esp32-c3": {
     2: { default: 1, purpose: "启动模式选择 (1=SPI Flash Boot / 0=Joint Download)" },
@@ -204,6 +217,20 @@ const CHIP_META = {
     defaultVariant: "default",
     variants: [
       { id: "default", label: "QFN-56 (7×7 mm)", layout: makeQfn(56, 57) },
+    ],
+  },
+  "esp32-s31": {
+    name: "ESP32-S31",
+    tagline: "RISC-V 双核 320 MHz + LP 核，Wi-Fi 6 + BT 5.4/Classic + 802.15.4",
+    cpu: "RISC-V 32-bit 双核 (HP, 320 MHz) + RISC-V LP (40 MHz)",
+    datasheetUrl:
+      "https://www.espressif.com/sites/default/files/documentation/esp32-s31_datasheet_cn.pdf",
+    notes:
+      "QFN-80 (8×8 mm)，中央 GND 为第 81 脚。引脚来自《ESP32-S31 系列芯片技术规格书》v0.6（Preliminary）。GPIO26–28 与 GPIO30–32 建议留给片外 Flash。",
+    displayOrder: 15,
+    defaultVariant: "default",
+    variants: [
+      { id: "default", label: "QFN-80 (8×8 mm)", layout: makeQfn(80, 81) },
     ],
   },
   esp32: {
@@ -399,6 +426,7 @@ function emitChip(chip) {
 const chips = [
   buildEsp32P4(),
   buildSimpleChip("esp32-s3"),
+  buildSimpleChip("esp32-s31"),
   buildSimpleChip("esp32"),
   buildSimpleChip("esp32-c3"),
   buildSimpleChip("esp32-c6"),

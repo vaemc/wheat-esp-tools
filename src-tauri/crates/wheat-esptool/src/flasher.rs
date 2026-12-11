@@ -11,7 +11,10 @@ use flate2::Compression;
 use md5::{Digest, Md5};
 
 use crate::cancel::CancelToken;
-use crate::chips::{find_by_chip_id, find_by_magic, ChipDefinition};
+use crate::chips::{
+    disable_usb_jtag_watchdogs, find_by_chip_id, find_by_magic, trigger_watchdog_reset,
+    ChipDefinition,
+};
 use crate::command::{self, Cmd};
 use crate::connection::{Connection, SecurityInfo};
 use crate::error::{Error, Result};
@@ -22,6 +25,8 @@ use crate::reset::{ResetAfter, ResetBefore};
 pub const FLASH_SECTOR_SIZE: usize = 0x1000;
 /// stub 加载时的 RAM 写块大小。
 const RAM_BLOCK_SIZE: usize = 0x1800;
+/// USB-OTG ROM 吃不下更大的 RAM 块；VID/PID 未知时也用这个上限。
+const USB_OTG_RAM_BLOCK: usize = 0x800;
 /// stub 加载完成后的握手内容。
 const STUB_HANDSHAKE: &[u8] = b"OHAI";
 /// READ_FLASH 单包大小。
@@ -88,17 +93,17 @@ pub struct DeviceInfo {
 /// flash id 的 size 字节 → 容量（字节）。
 pub fn flash_size_from_id(size_id: u8) -> Option<u32> {
     let bytes: u32 = match size_id {
-        0x12 | 0x32 => 0x4_0000,      // 256KB
-        0x13 | 0x33 => 0x8_0000,      // 512KB
-        0x14 | 0x34 => 0x10_0000,     // 1MB
-        0x15 | 0x35 => 0x20_0000,     // 2MB
-        0x16 | 0x36 => 0x40_0000,     // 4MB
-        0x17 | 0x37 => 0x80_0000,     // 8MB
-        0x18 | 0x38 => 0x100_0000,    // 16MB
-        0x19 | 0x39 => 0x200_0000,    // 32MB
+        0x12 | 0x32 => 0x4_0000,          // 256KB
+        0x13 | 0x33 => 0x8_0000,          // 512KB
+        0x14 | 0x34 => 0x10_0000,         // 1MB
+        0x15 | 0x35 => 0x20_0000,         // 2MB
+        0x16 | 0x36 => 0x40_0000,         // 4MB
+        0x17 | 0x37 => 0x80_0000,         // 8MB
+        0x18 | 0x38 => 0x100_0000,        // 16MB
+        0x19 | 0x39 => 0x200_0000,        // 32MB
         0x20 | 0x1A | 0x3A => 0x400_0000, // 64MB
-        0x21 | 0x1B => 0x800_0000,    // 128MB
-        0x22 | 0x1C => 0x1000_0000,   // 256MB
+        0x21 | 0x1B => 0x800_0000,        // 128MB
+        0x22 | 0x1C => 0x1000_0000,       // 256MB
         _ => return None,
     };
     Some(bytes)
@@ -186,6 +191,8 @@ pub struct Flasher {
     flash_size_bytes: Option<u32>,
     /// 写操作后是否还欠一条 FLASH(_DEFL)_END。
     need_flash_end: bool,
+    /// 未关闭的写会话是否走了压缩路径（决定 END 用 DEFL 还是普通）。
+    pending_deflate_end: bool,
     /// 协作式取消令牌（写入逐块 / 读取逐包边界检查）。
     cancel: CancelToken,
 }
@@ -210,18 +217,15 @@ impl Flasher {
         let chip: &'static dyn ChipDefinition = match conn.security_info() {
             Ok(info) => {
                 secure_download_mode = info.secure_download_enabled();
-                let by_id = info
-                    .chip_id
-                    .and_then(|id| find_by_chip_id(id as u16));
+                let by_id = info.chip_id.and_then(|id| find_by_chip_id(id as u16));
                 match by_id {
                     Some(chip) => chip,
                     None => Self::detect_by_magic(&mut conn)?,
                 }
             }
             Err(_) => match conn.read_chip_magic() {
-                Ok(magic) => find_by_magic(magic).ok_or_else(|| {
-                    Error::ChipDetect(format!("magic:0x{magic:08X}"))
-                })?,
+                Ok(magic) => find_by_magic(magic)
+                    .ok_or_else(|| Error::ChipDetect(format!("magic:0x{magic:08X}")))?,
                 Err(_) => {
                     // 老芯片开启 SDM 后寄存器不可读
                     return Err(Error::ChipDetect("secure_download_mode".into()));
@@ -248,15 +252,21 @@ impl Flasher {
             after: cfg.after,
             flash_size_bytes: None,
             need_flash_end: false,
+            pending_deflate_end: false,
             cancel: CancelToken::default(),
         };
 
         if !flasher.conn.secure_download_mode {
-            // 芯片专属准备动作（如 ESP32-P4 Flash 上电）
+            if let Some(wdt) = chip.watchdog() {
+                disable_usb_jtag_watchdogs(&mut flasher.conn, &wdt);
+            }
+            // 芯片专属准备动作（如 ESP32-P4 Flash 上电）。看门狗要先关。
             chip.post_connect(&mut flasher.conn, revision)?;
 
-            // 部分新芯片（ESP32-H21 / E22）官方尚未发布 stub，回落 ROM loader
-            if cfg.use_stub && chip.stub_source(revision).is_some() {
+            // E22 仍无 stub。H21 从 esptool v5.5 起有 stub。
+            // ESP32-C3 开了 Secure Boot 时 ROM 跑不了 stub，回落 ROM loader。
+            let stub_blocked = chip.stub_blocked_by_secure_boot(&mut flasher.conn)?;
+            if cfg.use_stub && !stub_blocked && chip.stub_source(revision).is_some() {
                 flasher.load_stub()?;
                 progress.event(ProgressEvent::StubReady);
             }
@@ -271,7 +281,7 @@ impl Flasher {
         if flasher.conn.is_usb_serial_jtag() && target_baud > USB_SERIAL_JTAG_MAX_BAUD {
             target_baud = USB_SERIAL_JTAG_MAX_BAUD;
         }
-        if target_baud > 115_200 {
+        if target_baud > 115_200 && flasher.chip.allow_high_baud(&flasher.conn) {
             flasher.change_baud(target_baud)?;
             progress.event(ProgressEvent::BaudChanged { baud: target_baud });
         }
@@ -334,42 +344,79 @@ impl Flasher {
             .stub(self.revision)?
             .ok_or(Error::Unsupported { what: "stub" })?;
 
+        let ram_block = self.ram_block_size();
         for (start, payload) in [(stub.text_start, &stub.text), (stub.data_start, &stub.data)] {
-            let blocks = payload.len().div_ceil(RAM_BLOCK_SIZE);
+            let blocks = payload.len().div_ceil(ram_block);
             self.conn.command(
                 Cmd::MemBegin,
-                &command::le32(&[
-                    payload.len() as u32,
-                    blocks as u32,
-                    RAM_BLOCK_SIZE as u32,
-                    start,
-                ]),
+                &command::le32(&[payload.len() as u32, blocks as u32, ram_block as u32, start]),
                 0,
             )?;
-            for (seq, block) in payload.chunks(RAM_BLOCK_SIZE).enumerate() {
+            for (seq, block) in payload.chunks(ram_block).enumerate() {
                 let (data, checksum) = command::data_payload(block, 4, 0, seq as u32);
                 self.conn.command(Cmd::MemData, &data, checksum)?;
             }
         }
 
-        // MEM_END：跳转到 stub 入口
-        self.conn.command_with_timeout(
-            Cmd::MemEnd,
-            &command::le32(&[0, stub.entry]),
-            0,
-            command::MEM_END_TIMEOUT,
-        )?;
+        // ESP32-S3 开 Secure Boot 时 ROM 不能直接跳进 stub，改劫持 `read`。
+        let hijack = self.chip.secure_boot_stub_hijack(&mut self.conn)?;
+        if let Some(ptr) = hijack {
+            // entrypoint == 0：留在 ROM，不执行。
+            self.conn.command_with_timeout(
+                Cmd::MemEnd,
+                &command::le32(&[1, 0]),
+                0,
+                command::MEM_END_TIMEOUT,
+            )?;
+            let stored = self.conn.read_reg(ptr)?;
+            self.conn.write_reg(ptr, stub.entry, None)?;
+            self.conn
+                .write_command_frame(Cmd::ReadFlashSlow, &command::le32(&[0, 0]), 0)?;
+            if let Err(e) = self.read_stub_handshake() {
+                // 握手失败时尽量还原 ROM 指针，避免设备留在半劫持状态。
+                let _ = self.conn.write_reg(ptr, stored, None);
+                return Err(e);
+            }
+            self.conn.set_stub_active();
+            self.conn.write_reg(ptr, stored, None)?;
+        } else {
+            // MEM_END：跳转到 stub 入口
+            self.conn.command_with_timeout(
+                Cmd::MemEnd,
+                &command::le32(&[0, stub.entry]),
+                0,
+                command::MEM_END_TIMEOUT,
+            )?;
+            self.read_stub_handshake()?;
+            self.conn.set_stub_active();
+        }
+        Ok(())
+    }
 
-        // stub 启动后主动发送 "OHAI"
+    fn read_stub_handshake(&mut self) -> Result<()> {
         let frame = self
             .conn
             .read_exact_frame_bytes(STUB_HANDSHAKE.len(), Duration::from_secs(3))?;
         if &frame[..STUB_HANDSHAKE.len()] != STUB_HANDSHAKE {
             return Err(Error::StubHandshake);
         }
-
-        self.conn.set_stub_active();
         Ok(())
+    }
+
+    /// USB-OTG（或读不到 VID/PID）时 ROM 上传块限制为 0x800。
+    fn ram_block_size(&self) -> usize {
+        if !self.chip.usb_otg_supported() {
+            return RAM_BLOCK_SIZE;
+        }
+        let otg = self
+            .chip
+            .chip_id()
+            .is_some_and(|id| self.conn.is_usb_otg(id));
+        if otg || self.conn.usb_ids_unknown() {
+            USB_OTG_RAM_BLOCK
+        } else {
+            RAM_BLOCK_SIZE
+        }
     }
 
     /// 依次尝试 SPI 引脚组合，attach 并探测 Flash 容量。
@@ -525,16 +572,17 @@ impl Flasher {
             0
         };
 
-        // ESP32-C2 的 ROM 假定 40MHz 晶振；26MHz 板子需要折算
-        let mut new_baud = baud;
-        if self.chip.name() == "ESP32-C2" && !self.conn.stub_active() {
-            if let Ok(26) = self.chip.xtal_mhz(&mut self.conn) {
-                new_baud = new_baud * 40 / 26;
-            }
-        }
+        // 协议里申报的波特可能和串口实际波特不同（ESP32 CK_8M、C2 26MHz、C5 40/48）。
+        let protocol_baud = match self.chip.protocol_baud(&mut self.conn, baud)? {
+            0 => baud,
+            n => n,
+        };
 
-        self.conn
-            .command(Cmd::ChangeBaudrate, &command::le32(&[new_baud, prior]), 0)?;
+        self.conn.command(
+            Cmd::ChangeBaudrate,
+            &command::le32(&[protocol_baud, prior]),
+            0,
+        )?;
         self.conn.set_baud(baud)?;
         // USB-Serial-JTAG 切速后需要更长 settle，否则后续 DEFL 块易丢首包 ACK
         let settle_ms = if self.conn.is_usb_serial_jtag() {
@@ -576,7 +624,19 @@ impl Flasher {
     ) -> Result<()> {
         let addr = segment.addr;
         let total_bytes = segment.data.len() as u64;
-        let use_compression = self.conn.stub_active();
+        // 只有压缩后更小才走 zlib。已压缩固件再压会变大，也更容易触发 stub 的 inflate 错误。
+        let (use_compression, payload) = if self.conn.stub_active() {
+            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+            encoder.write_all(&segment.data)?;
+            let compressed = encoder.finish()?;
+            if compressed.len() < segment.data.len() {
+                (true, compressed)
+            } else {
+                (false, segment.data.clone())
+            }
+        } else {
+            (false, segment.data.clone())
+        };
 
         let local_md5: [u8; 16] = {
             let mut hasher = Md5::new();
@@ -588,7 +648,7 @@ impl Flasher {
         let aligned_size =
             (segment.data.len().div_ceil(FLASH_SECTOR_SIZE) * FLASH_SECTOR_SIZE) as u32;
 
-        let block_size = if use_compression {
+        let block_size = if self.conn.stub_active() {
             if self.conn.is_usb_serial_jtag() {
                 USB_JTAG_FLASH_WRITE_SIZE_STUB
             } else {
@@ -596,15 +656,6 @@ impl Flasher {
             }
         } else {
             self.chip.flash_write_size_rom()
-        };
-
-        let payload: Vec<u8> = if use_compression {
-            // default 比 best 更快解压，减轻 stub 在 FLASH_DEFL_DATA 上的耗时
-            let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
-            encoder.write_all(&segment.data)?;
-            encoder.finish()?
-        } else {
-            segment.data.clone()
         };
 
         let blocks = payload.len().div_ceil(block_size);
@@ -618,16 +669,23 @@ impl Flasher {
             blocks,
         });
 
+        // 压缩 / 非压缩会话不能交叉打开：切模式前先关掉上一段。
+        if self.need_flash_end && self.pending_deflate_end != use_compression {
+            self.flash_end()?;
+        }
+
         if use_compression {
-            // stub：size 传未压缩的精确字节数
+            // stub：size 传未压缩的精确字节数，并带 encrypted 标志字（0 = 不加密）
+            let mut begin = command::le32(&[
+                segment.data.len() as u32,
+                blocks as u32,
+                block_size as u32,
+                addr,
+            ]);
+            begin.extend_from_slice(&0u32.to_le_bytes());
             self.conn.command_with_timeout(
                 Cmd::FlashDeflBegin,
-                &command::le32(&[
-                    segment.data.len() as u32,
-                    blocks as u32,
-                    block_size as u32,
-                    addr,
-                ]),
+                &begin,
                 0,
                 Cmd::FlashDeflBegin.timeout_for_size(aligned_size),
             )?;
@@ -635,8 +693,8 @@ impl Flasher {
             // ROM loader 擦除长度按芯片折算（ESP8266 ROM 有擦除 bug）
             let erase_size = self.chip.rom_erase_size(addr, segment.data.len() as u32);
             let mut begin = command::le32(&[erase_size, blocks as u32, block_size as u32, addr]);
-            if self.chip.rom_flash_begin_has_encrypt_flag() {
-                // ESP32-S2 及之后的 ROM 需要 encrypted 参数字
+            // stub 以及 ESP32-S2 及之后的 ROM 需要 encrypted 参数字
+            if self.conn.stub_active() || self.chip.rom_flash_begin_has_encrypt_flag() {
                 begin.extend_from_slice(&0u32.to_le_bytes());
             }
             self.conn.command_with_timeout(
@@ -647,6 +705,7 @@ impl Flasher {
             )?;
         }
         self.need_flash_end = true;
+        self.pending_deflate_end = use_compression;
 
         // 压缩块解压后的大小不均匀；用真实解压字节数换算进度与超时
         let mut decode_counter = ZlibDecoder::new(CountingWriter { count: 0 });
@@ -713,9 +772,12 @@ impl Flasher {
         if !self.need_flash_end {
             return Ok(());
         }
+        let use_defl = self.pending_deflate_end;
         self.need_flash_end = false;
-        // data = 1 表示「不重启」（0 才是 reboot）
-        let cmd = if self.conn.stub_active() {
+        self.pending_deflate_end = false;
+        // data = 1 表示「不重启」（0 才是 reboot）。
+        // 压缩会话必须走 FLASH_DEFL_END（flush inflate）；非压缩走 FLASH_END。
+        let cmd = if use_defl {
             Cmd::FlashDeflEnd
         } else {
             Cmd::FlashEnd
@@ -771,9 +833,7 @@ impl Flasher {
                 return Err(Error::ReadMoreThanExpected);
             }
             // 非最后一包必须是整包；短包意味着丢数据
-            if (chunk.len() as u32) < READ_PACKET_SIZE
-                && received + chunk.len() as u64 != total
-            {
+            if (chunk.len() as u32) < READ_PACKET_SIZE && received + chunk.len() as u64 != total {
                 return Err(Error::CorruptData {
                     expected: READ_PACKET_SIZE as usize,
                     got: chunk.len(),
@@ -819,6 +879,11 @@ impl Flasher {
 
     /// 整片擦除（stub 专属，最长两分钟）。
     pub fn erase_flash(&mut self, progress: &mut dyn ProgressSink) -> Result<()> {
+        if !self.conn.stub_active() {
+            return Err(Error::Unsupported {
+                what: "erase_flash_requires_stub",
+            });
+        }
         progress.event(ProgressEvent::EraseAllStart);
         self.conn.command(Cmd::EraseFlash, &[], 0)?;
         sleep(Duration::from_millis(50));
@@ -829,6 +894,11 @@ impl Flasher {
 
     /// 区域擦除（offset / size 需 4KB 对齐，由 stub 校验）。
     pub fn erase_region(&mut self, offset: u32, size: u32) -> Result<()> {
+        if !self.conn.stub_active() {
+            return Err(Error::Unsupported {
+                what: "erase_region_requires_stub",
+            });
+        }
         self.conn.command_with_timeout(
             Cmd::EraseRegion,
             &command::le32(&[offset, size]),
@@ -855,9 +925,13 @@ impl Flasher {
 
         if self.conn.stub_active() {
             // stub 返回 16 字节原始摘要
-            let bytes: [u8; 16] = resp.data.get(..16).and_then(|b| b.try_into().ok()).ok_or_else(
-                || Error::InvalidResponse(format!("bad_md5_len:{}", resp.data.len())),
-            )?;
+            let bytes: [u8; 16] = resp
+                .data
+                .get(..16)
+                .and_then(|b| b.try_into().ok())
+                .ok_or_else(|| {
+                    Error::InvalidResponse(format!("bad_md5_len:{}", resp.data.len()))
+                })?;
             Ok(bytes)
         } else {
             // ROM 返回 32 字符 ASCII hex
@@ -912,14 +986,35 @@ impl Flasher {
     /// 避免「主操作已成功却因 hard-reset 失败」整单报错。
     pub fn finish(&mut self) -> Result<()> {
         self.flash_end()?;
-        let _ = self.conn.reset_after(self.after);
-        Ok(())
+        self.reset_chip()
     }
 
     /// 取消 / 失败后的清理：放弃未完成的写序列，直接按 `after` 复位，
     /// 避免设备停留在 bootloader。
     pub fn abort(&mut self) -> Result<()> {
         self.need_flash_end = false;
-        self.conn.reset_after(self.after)
+        self.pending_deflate_end = false;
+        self.reset_chip()
+    }
+
+    /// USB-OTG 用看门狗复位；其余走 DTR/RTS 或 USB-Serial-JTAG 时序。
+    fn reset_chip(&mut self) -> Result<()> {
+        if self.after == ResetAfter::HardReset {
+            let _ = self.chip.clear_force_download(&mut self.conn);
+            if !self.conn.secure_download_mode {
+                if let Some(id) = self.chip.chip_id() {
+                    if self.conn.is_usb_otg(id) {
+                        if let Some(wdt) = self.chip.watchdog() {
+                            if wdt.reset_on_usb_otg {
+                                let _ = trigger_watchdog_reset(&mut self.conn, &wdt);
+                                return Ok(());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let _ = self.conn.reset_after(self.after);
+        Ok(())
     }
 }

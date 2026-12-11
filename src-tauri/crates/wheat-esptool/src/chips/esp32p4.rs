@@ -2,13 +2,11 @@
 //!
 //! 特殊点：
 //! - 按芯片版本选择 stub（v3.0 之前用 RC1 stub）
-//! - ECO6/ECO7（v3.01 / v3.02）需要在下载模式先给 Flash 上电
+//! - ECO6 及以后（默认 Flash 电压从 1.8V 改为 3.3V）需要在下载模式先给 Flash 上电
 
 use std::{thread::sleep, time::Duration};
 
-use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters,
-};
+use super::{lp_watchdog, read_efuse, ChipDefinition, EfuseField, SpiRegisters, Watchdog};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -73,10 +71,31 @@ impl ChipDefinition for Esp32p4 {
     }
 
     fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec!["High-Performance MCU".into()])
+        Ok(vec!["Dual Core + LP Core".into(), "400MHz".into()])
     }
 
-    /// ECO6/ECO7 的 Flash 默认断电，加载 stub 前需要手动上电。
+    fn usb_otg_supported(&self) -> bool {
+        true
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        Some(lp_watchdog(
+            0x5011_6000,
+            0x18,
+            0x1C,
+            0x20,
+            1 << 18,
+            true,
+            true,
+        ))
+    }
+
+    fn clear_force_download(&self, conn: &mut Connection) -> Result<()> {
+        let _ = conn.write_reg(0x5011_0008, 0, Some(0x4));
+        Ok(())
+    }
+
+    /// ECO6 及以后的 Flash 默认断电，加载 stub 前需要手动上电。
     fn post_connect(&self, conn: &mut Connection, revision: Option<(u32, u32)>) -> Result<()> {
         const EFUSE_RD_REPEAT_DATA1_REG: u32 = 0x5012_D034;
         const EFUSE_DOWNLOAD_MODE_XPD_ON_MASK: u32 = 1 << 16;
@@ -84,6 +103,7 @@ impl ChipDefinition for Esp32p4 {
         const PMU_EXT_LDO_P0_0P1A_REG: u32 = 0x5011_51B8;
         const PMU_EXT_LDO_P0_0P1A_ANA_REG: u32 = 0x5011_51BC;
         const PMU_DATE_REG: u32 = 0x5011_53FC;
+        const PMU_DATE_FLASH_FORCE_ON: u32 = 0x3;
         const PMU_ANA_0P1A_EN_CUR_LIM_0: u32 = 1 << 27;
         const PMU_0P1A_FORCE_TIEH_SEL_0: u32 = 1 << 7;
         const PMU_0P1A_TARGET0_0: u32 = 0xFF << 23;
@@ -92,17 +112,21 @@ impl ChipDefinition for Esp32p4 {
             return Ok(());
         };
         let rev = major * 100 + minor;
-        // 只有 ECO6 (301) / ECO7 (302) 需要该时序
-        if !matches!(rev, 301 | 302) {
+        // ECO6 (301) 起默认 Flash 供电改为 3.3V，下载模式里要手动上电。ECO8 也走这条路径。
+        if rev < 301 {
             return Ok(());
         }
 
-        // ECO7 若烧写了 DOWNLOAD_MODE_XPD_ON，ROM 已经把 Flash 拉起，
-        // 只需清理 ROM 遗留的强制上电状态。
+        // ECO7 若烧写了 DOWNLOAD_MODE_XPD_ON，ROM 已经把 Flash 拉起。
+        // 只清掉 force-on 的两位，避免二次进下载模式时把已经上电的 Flash 再拉一次。
+        // ECO8 修掉了「重复拉 XPD」的问题，不需要这条短路。
         if rev == 302
             && (conn.read_reg(EFUSE_RD_REPEAT_DATA1_REG)? & EFUSE_DOWNLOAD_MODE_XPD_ON_MASK) != 0
         {
-            conn.write_reg(PMU_DATE_REG, 0, None)?;
+            let date = conn.read_reg(PMU_DATE_REG)?;
+            if date & PMU_DATE_FLASH_FORCE_ON == PMU_DATE_FLASH_FORCE_ON {
+                conn.write_reg(PMU_DATE_REG, date & !PMU_DATE_FLASH_FORCE_ON, None)?;
+            }
             return Ok(());
         }
 
@@ -112,17 +136,25 @@ impl ChipDefinition for Esp32p4 {
 
         // Flash 上电时序
         let v = conn.read_reg(PMU_EXT_LDO_P0_0P1A_ANA_REG)?;
-        conn.write_reg(PMU_EXT_LDO_P0_0P1A_ANA_REG, v | PMU_ANA_0P1A_EN_CUR_LIM_0, None)?;
+        conn.write_reg(
+            PMU_EXT_LDO_P0_0P1A_ANA_REG,
+            v | PMU_ANA_0P1A_EN_CUR_LIM_0,
+            None,
+        )?;
 
         let v = conn.read_reg(PMU_EXT_LDO_P0_0P1A_REG)?;
         conn.write_reg(PMU_EXT_LDO_P0_0P1A_REG, v | PMU_0P1A_FORCE_TIEH_SEL_0, None)?;
 
         let v = conn.read_reg(PMU_DATE_REG)?;
-        conn.write_reg(PMU_DATE_REG, v | 3, None)?;
+        conn.write_reg(PMU_DATE_REG, v | PMU_DATE_FLASH_FORCE_ON, None)?;
         sleep(Duration::from_micros(50));
 
         let v = conn.read_reg(PMU_EXT_LDO_P0_0P1A_ANA_REG)?;
-        conn.write_reg(PMU_EXT_LDO_P0_0P1A_ANA_REG, v & !PMU_ANA_0P1A_EN_CUR_LIM_0, None)?;
+        conn.write_reg(
+            PMU_EXT_LDO_P0_0P1A_ANA_REG,
+            v & !PMU_ANA_0P1A_EN_CUR_LIM_0,
+            None,
+        )?;
 
         let v = conn.read_reg(PMU_EXT_LDO_P0_0P1A_REG)?;
         conn.write_reg(PMU_EXT_LDO_P0_0P1A_REG, v & !PMU_0P1A_TARGET0_0, None)?;
@@ -132,7 +164,11 @@ impl ChipDefinition for Esp32p4 {
         conn.write_reg(PMU_EXT_LDO_P0_0P1A_REG, v | 0x80, None)?;
 
         let v = conn.read_reg(PMU_EXT_LDO_P0_0P1A_REG)?;
-        conn.write_reg(PMU_EXT_LDO_P0_0P1A_REG, v & !PMU_0P1A_FORCE_TIEH_SEL_0, None)?;
+        conn.write_reg(
+            PMU_EXT_LDO_P0_0P1A_REG,
+            v & !PMU_0P1A_FORCE_TIEH_SEL_0,
+            None,
+        )?;
 
         sleep(Duration::from_micros(1_800));
         Ok(())

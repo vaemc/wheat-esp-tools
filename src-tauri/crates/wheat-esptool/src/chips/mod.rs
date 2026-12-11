@@ -118,6 +118,91 @@ pub(crate) const fn spi_regs_v2_at(base: u32) -> SpiRegisters {
     }
 }
 
+/// RTC / LP 看门狗寄存器。USB-Serial-JTAG 连接后要关掉，否则烧录中途会复位；
+/// USB-OTG 收尾则反过来用它做硬复位（DTR/RTS 拉不到 EN）。
+#[derive(Debug, Clone, Copy)]
+pub struct Watchdog {
+    pub wdt_protect: u32,
+    pub wdt_config0: u32,
+    pub wdt_config1: u32,
+    pub wdt_key: u32,
+    pub swd_protect: u32,
+    pub swd_conf: u32,
+    pub swd_key: u32,
+    pub swd_auto_feed: u32,
+    pub has_swd: bool,
+    /// USB-Serial-JTAG 上关闭 RTC WDT 并自动喂狗 SWD。
+    pub disable_on_usb_jtag: bool,
+    /// USB-OTG 上用看门狗硬复位，而不是 DTR/RTS。
+    pub reset_on_usb_otg: bool,
+}
+
+pub(crate) const WDT_KEY: u32 = 0x50D8_3AA1;
+pub(crate) const WDT_ENABLE: u32 = (1 << 31) | (5 << 28) | (1 << 8) | 2;
+
+/// LP 看门狗布局（C6 一代：config0/1 在基址，保护寄存器偏移由芯片给出）。
+pub(crate) const fn lp_watchdog(
+    base: u32,
+    protect_off: u32,
+    swd_conf_off: u32,
+    swd_prot_off: u32,
+    swd_auto_feed: u32,
+    disable_on_usb_jtag: bool,
+    reset_on_usb_otg: bool,
+) -> Watchdog {
+    Watchdog {
+        wdt_protect: base + protect_off,
+        wdt_config0: base,
+        wdt_config1: base + 4,
+        wdt_key: WDT_KEY,
+        swd_protect: base + swd_prot_off,
+        swd_conf: base + swd_conf_off,
+        swd_key: WDT_KEY,
+        swd_auto_feed,
+        has_swd: true,
+        disable_on_usb_jtag,
+        reset_on_usb_otg,
+    }
+}
+
+/// USB-Serial-JTAG 下关掉 RTC WDT，并让 SWD 自动喂狗。
+///
+/// 整段尽力而为：中途寄存器写失败不向上抛（端口抖动时仍应继续烧录）。
+pub(crate) fn disable_usb_jtag_watchdogs(conn: &mut Connection, wdt: &Watchdog) {
+    if !wdt.disable_on_usb_jtag || !conn.is_usb_serial_jtag() {
+        return;
+    }
+    let _ = conn.write_reg(wdt.wdt_protect, wdt.wdt_key, None);
+    let _ = conn.write_reg(wdt.wdt_config0, 0, None);
+    let _ = conn.write_reg(wdt.wdt_protect, 0, None);
+    if wdt.has_swd {
+        let _ = conn.write_reg(wdt.swd_protect, wdt.swd_key, None);
+        if let Ok(value) = conn.read_reg(wdt.swd_conf) {
+            let _ = conn.write_reg(wdt.swd_conf, value | wdt.swd_auto_feed, None);
+        }
+        let _ = conn.write_reg(wdt.swd_protect, 0, None);
+    }
+}
+
+/// 特性字符串后追加厂商名，例如 `Embedded Flash 4MB (XMC)`。
+pub(crate) fn push_named_feature(features: &mut Vec<String>, label: String, vendor: &str) {
+    if vendor.is_empty() {
+        features.push(label);
+    } else {
+        features.push(format!("{label} ({vendor})"));
+    }
+}
+
+/// 触发看门狗复位。芯片复位后这条命令的应答经常丢失，调用方应忽略错误。
+pub(crate) fn trigger_watchdog_reset(conn: &mut Connection, wdt: &Watchdog) -> Result<()> {
+    conn.write_reg(wdt.wdt_protect, wdt.wdt_key, None)?;
+    conn.write_reg(wdt.wdt_config1, 2000, None)?;
+    conn.write_reg(wdt.wdt_config0, WDT_ENABLE, None)?;
+    conn.write_reg(wdt.wdt_protect, 0, None)?;
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    Ok(())
+}
+
 /// 单个芯片的全部差异点。实现该 trait 并注册到 [`CHIPS`] 即完成新芯片接入。
 pub trait ChipDefinition: Sync + Send {
     /// 显示名称，如 `"ESP32-C3"`。
@@ -177,9 +262,44 @@ pub trait ChipDefinition: Sync + Send {
     }
 
     /// 连接建立后、加载 stub 前的芯片专属准备动作
-    /// （例如 ESP32-P4 ECO6/ECO7 需要先给 Flash 上电）。
+    /// （例如 ESP32-P4 ECO6 及以后需要先给 Flash 上电）。
     fn post_connect(&self, _conn: &mut Connection, _revision: Option<(u32, u32)>) -> Result<()> {
         Ok(())
+    }
+
+    /// 看门狗寄存器。`None` 表示不操作看门狗。
+    fn watchdog(&self) -> Option<Watchdog> {
+        None
+    }
+
+    /// 硬复位前清掉「强制下载模式」位，避免 USB 复位后卡在 ROM。
+    fn clear_force_download(&self, _conn: &mut Connection) -> Result<()> {
+        Ok(())
+    }
+
+    /// Secure Boot 下不能加载 stub（ESP32-C3）。读失败时不拦截。
+    fn stub_blocked_by_secure_boot(&self, _conn: &mut Connection) -> Result<bool> {
+        Ok(false)
+    }
+
+    /// Secure Boot 下需要劫持的 ROM 函数指针（ESP32-S3）。未启用时返回 `None`。
+    fn secure_boot_stub_hijack(&self, _conn: &mut Connection) -> Result<Option<u32>> {
+        Ok(None)
+    }
+
+    /// 芯片带 USB-OTG。上传 stub 时 ROM 块不得超过 `0x800`。
+    fn usb_otg_supported(&self) -> bool {
+        false
+    }
+
+    /// 发给 `CHANGE_BAUDRATE` 的波特值。串口仍切到调用方请求的真实波特。
+    fn protocol_baud(&self, _conn: &mut Connection, baud: u32) -> Result<u32> {
+        Ok(baud)
+    }
+
+    /// Secure Download Mode 下是否允许切高速波特。ESP32-C2 不行。
+    fn allow_high_baud(&self, _conn: &Connection) -> bool {
+        true
     }
 
     /// ROM loader 单包写入大小。
@@ -238,10 +358,7 @@ pub static CHIPS: &[&dyn ChipDefinition] = &[
 
 /// 按 GET_SECURITY_INFO 的 chip_id 查找芯片。
 pub fn find_by_chip_id(id: u16) -> Option<&'static dyn ChipDefinition> {
-    CHIPS
-        .iter()
-        .copied()
-        .find(|c| c.chip_id() == Some(id))
+    CHIPS.iter().copied().find(|c| c.chip_id() == Some(id))
 }
 
 /// 按 magic 寄存器值查找芯片。
@@ -259,11 +376,9 @@ pub fn read_efuse(
     field: EfuseField,
 ) -> Result<u32> {
     let addrs = chip.efuse_block_read_addrs();
-    let base = *addrs
-        .get(field.block as usize)
-        .ok_or(Error::Unsupported {
-            what: "efuse_block",
-        })?;
+    let base = *addrs.get(field.block as usize).ok_or(Error::Unsupported {
+        what: "efuse_block",
+    })?;
 
     let word_index = field.bit_start / 32;
     let shift = field.bit_start % 32;
@@ -294,5 +409,12 @@ pub(crate) fn detect_xtal_via_uart_clkdiv(
     let uart_div = conn.read_reg(uart_clkdiv_reg)? & UART_CLKDIV_MASK;
     let est_xtal =
         (conn.baud() as u64 * uart_div as u64) / 1_000_000 / xtal_clk_divider.max(1) as u64;
-    Ok(if est_xtal > 33 { 40 } else { 26 })
+    // 与 esptool `get_crystal_freq` 一致：48 / 40 / 26。
+    Ok(if est_xtal > 45 {
+        48
+    } else if est_xtal > 33 {
+        40
+    } else {
+        26
+    })
 }

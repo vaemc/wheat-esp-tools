@@ -39,8 +39,8 @@ struct StubToml {
 
 /// 解析 stub TOML（编译期通过 `include_str!` 内嵌）。
 pub fn parse_stub_toml(source: &str) -> Result<StubImage> {
-    let raw: StubToml = toml::from_str(source)
-        .map_err(|e| Error::InvalidResponse(format!("bad_stub_toml:{e}")))?;
+    let raw: StubToml =
+        toml::from_str(source).map_err(|e| Error::InvalidResponse(format!("bad_stub_toml:{e}")))?;
     let engine = base64::engine::general_purpose::STANDARD;
     let text = engine
         .decode(&raw.text)
@@ -55,4 +55,34 @@ pub fn parse_stub_toml(source: &str) -> Result<StubImage> {
         data_start: raw.data_start,
         data,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_stub_toml;
+
+    #[test]
+    fn stub_v2_toml_parses() {
+        for src in [
+            include_str!("../stubs/esp8266.toml"),
+            include_str!("../stubs/esp32.toml"),
+            include_str!("../stubs/esp32c2.toml"),
+            include_str!("../stubs/esp32c3.toml"),
+            include_str!("../stubs/esp32c5.toml"),
+            include_str!("../stubs/esp32c6.toml"),
+            include_str!("../stubs/esp32c61.toml"),
+            include_str!("../stubs/esp32h2.toml"),
+            include_str!("../stubs/esp32h21.toml"),
+            include_str!("../stubs/esp32h4.toml"),
+            include_str!("../stubs/esp32p4.toml"),
+            include_str!("../stubs/esp32p4rc1.toml"),
+            include_str!("../stubs/esp32s2.toml"),
+            include_str!("../stubs/esp32s3.toml"),
+            include_str!("../stubs/esp32s31.toml"),
+        ] {
+            let image = parse_stub_toml(src).expect("stub toml");
+            assert!(!image.text.is_empty());
+            assert_ne!(image.entry, 0);
+        }
+    }
 }

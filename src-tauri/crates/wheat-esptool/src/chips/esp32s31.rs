@@ -2,7 +2,10 @@
 //!
 //! 对照 esptool `targets/esp32s31.py`。
 
-use super::{read_efuse, spi_regs_v2_at, ChipDefinition, EfuseField, SpiRegisters};
+use super::{
+    lp_watchdog, push_named_feature, read_efuse, spi_regs_v2_at, ChipDefinition, EfuseField,
+    SpiRegisters, Watchdog,
+};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -53,13 +56,49 @@ impl ChipDefinition for Esp32s31 {
         ))
     }
 
-    fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec![
-            "WiFi 6".into(),
+    fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
+        let word3 = conn.read_reg(EFUSE_BLOCKS[1] + 3 * 4)?;
+        let word4 = conn.read_reg(EFUSE_BLOCKS[1] + 4 * 4)?;
+        let cap = ((word4 & 0x03) << 1) | ((word3 >> 31) & 0x01);
+        let mut features = vec![
+            "Wi-Fi 6".into(),
             "BT 5.4 (LE)".into(),
             "IEEE802.15.4".into(),
             "Dual Core + LP Core".into(),
             "300MHz".into(),
-        ])
+        ];
+        let psram = match cap {
+            0 => "No Embedded PSRAM".to_string(),
+            1 => "Embedded PSRAM 16MB".to_string(),
+            2 => "Embedded PSRAM 32MB".to_string(),
+            _ => "Unknown Embedded PSRAM".to_string(),
+        };
+        let vendor = if matches!(cap, 1 | 2) {
+            match (word4 >> 4) & 0x03 {
+                1 => "UniIC",
+                2 => "AP",
+                _ => "",
+            }
+        } else {
+            ""
+        };
+        push_named_feature(&mut features, psram, vendor);
+        Ok(features)
+    }
+
+    fn usb_otg_supported(&self) -> bool {
+        true
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        Some(lp_watchdog(
+            0x2080_1000,
+            0x18,
+            0x1C,
+            0x20,
+            1 << 18,
+            true,
+            true,
+        ))
     }
 }

@@ -19,7 +19,8 @@ pub const FLASH_DEFL_END_TIMEOUT: Duration = Duration::from_secs(10);
 /// USB-Serial-JTAG 偶发丢 ACK 时，10s 地板过短易误判超时；高压缩块解压写 Flash 也需要余量。
 pub const FLASH_WRITE_MIN_TIMEOUT: Duration = Duration::from_secs(30);
 
-const ERASE_REGION_TIMEOUT_PER_MB: f64 = 30.0; // 秒
+/// 与 esptool v5.4 起的默认值一致（原先 30s/MB 在大区域擦除上偏紧）。
+const ERASE_REGION_TIMEOUT_PER_MB: f64 = 40.0; // 秒
 /// 按解压后写入量估算；USB-JTAG / 慢 Flash 上 40s/MB 偏紧。
 const WRITE_TIMEOUT_PER_MB: f64 = 60.0; // 秒
 const MD5_TIMEOUT_PER_MB: f64 = 8.0; // 秒
@@ -47,6 +48,8 @@ pub enum Cmd {
     FlashDeflEnd = 0x12,
     FlashMd5 = 0x13,
     GetSecurityInfo = 0x14,
+    /// ROM 慢速读。ESP32-S3 在 Secure Boot 下用来劫持 ROM `read` 并跳进 stub。
+    ReadFlashSlow = 0x0E,
     // 仅 stub 支持
     EraseFlash = 0xD0,
     EraseRegion = 0xD1,
@@ -74,6 +77,7 @@ impl Cmd {
             Cmd::FlashDeflEnd => "FLASH_DEFL_END",
             Cmd::FlashMd5 => "FLASH_MD5",
             Cmd::GetSecurityInfo => "GET_SECURITY_INFO",
+            Cmd::ReadFlashSlow => "READ_FLASH_SLOW",
             Cmd::EraseFlash => "ERASE_FLASH",
             Cmd::EraseRegion => "ERASE_REGION",
             Cmd::ReadFlash => "READ_FLASH",

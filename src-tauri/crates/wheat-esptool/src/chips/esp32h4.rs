@@ -2,7 +2,9 @@
 //!
 //! 对照 esptool `targets/esp32h4.py`。
 
-use super::{read_efuse, spi_regs_v2_at, ChipDefinition, EfuseField, SpiRegisters};
+use super::{
+    read_efuse, spi_regs_v2_at, ChipDefinition, EfuseField, SpiRegisters, Watchdog, WDT_KEY,
+};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -64,5 +66,23 @@ impl ChipDefinition for Esp32h4 {
             "Dual Core".into(),
             "96MHz".into(),
         ])
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        const TIMG: u32 = 0x6009_0000;
+        const LP: u32 = 0x600B_5400;
+        Some(Watchdog {
+            wdt_protect: TIMG + 0x64,
+            wdt_config0: TIMG + 0x48,
+            wdt_config1: TIMG + 0x4C,
+            wdt_key: WDT_KEY,
+            swd_protect: LP + 0x24,
+            swd_conf: LP + 0x20,
+            swd_key: WDT_KEY,
+            swd_auto_feed: 1 << 18,
+            has_swd: true,
+            disable_on_usb_jtag: true,
+            reset_on_usb_otg: false,
+        })
     }
 }

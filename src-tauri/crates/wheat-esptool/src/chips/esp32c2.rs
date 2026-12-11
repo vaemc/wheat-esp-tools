@@ -1,8 +1,6 @@
 //! ESP32-C2 (ESP8684) 芯片定义。
 
-use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60002000,
-};
+use super::{read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60002000};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -60,5 +58,21 @@ impl ChipDefinition for Esp32c2 {
 
     fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
         Ok(vec!["WiFi".into(), "BLE".into()])
+    }
+
+    fn protocol_baud(&self, conn: &mut Connection, baud: u32) -> Result<u32> {
+        if conn.stub_active() {
+            return Ok(baud);
+        }
+        // ROM 假定 40MHz；26MHz 板子要把申报波特折上去。
+        if self.xtal_mhz(conn)? == 26 {
+            Ok(baud * 40 / 26)
+        } else {
+            Ok(baud)
+        }
+    }
+
+    fn allow_high_baud(&self, conn: &Connection) -> bool {
+        !conn.secure_download_mode
     }
 }

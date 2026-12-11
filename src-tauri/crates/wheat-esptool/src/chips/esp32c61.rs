@@ -2,7 +2,10 @@
 //!
 //! 对照 esptool `targets/esp32c61.py`。
 
-use super::{read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60003000};
+use super::{
+    lp_watchdog, read_efuse, ChipDefinition, EfuseField, SpiRegisters, Watchdog,
+    SPI_REGS_V2_0X60003000,
+};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -54,12 +57,46 @@ impl ChipDefinition for Esp32c61 {
         ))
     }
 
-    fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec![
-            "WiFi 6".into(),
+    fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
+        let word = conn.read_reg(EFUSE_BLOCKS[1] + 2 * 4)?;
+        let flash_cap = (word >> 13) & 0x07;
+        let psram_cap = (word >> 19) & 0x07;
+        let mut features = vec![
+            "Wi-Fi 6".into(),
             "BT 5 (LE)".into(),
             "Single Core".into(),
             "160MHz".into(),
-        ])
+        ];
+        features.push(
+            match flash_cap {
+                0 => "No Embedded Flash",
+                1 => "Embedded Flash 4MB",
+                2 => "Embedded Flash 8MB",
+                _ => "Unknown Embedded Flash",
+            }
+            .into(),
+        );
+        features.push(
+            match psram_cap {
+                0 => "No Embedded PSRAM",
+                1 => "Embedded PSRAM 2MB",
+                2 => "Embedded PSRAM 8MB",
+                _ => "Unknown Embedded PSRAM",
+            }
+            .into(),
+        );
+        Ok(features)
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        Some(lp_watchdog(
+            0x600B_1C00,
+            0x18,
+            0x1C,
+            0x20,
+            1 << 18,
+            true,
+            false,
+        ))
     }
 }

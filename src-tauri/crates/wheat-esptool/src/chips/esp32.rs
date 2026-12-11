@@ -1,8 +1,6 @@
 //! ESP32 芯片定义。
 
-use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters,
-};
+use super::{read_efuse, ChipDefinition, EfuseField, SpiRegisters};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -94,7 +92,31 @@ impl ChipDefinition for Esp32 {
     }
 
     fn xtal_mhz(&self, conn: &mut Connection) -> Result<u32> {
+        // stub 把 APB 切到 PLL 之后，UART 分频不再反映晶振。改用 ROM 启动时的 RTC 校准值。
+        if conn.stub_active() {
+            let hz = rom_crystal_hz(conn)?;
+            if hz > 0.0 {
+                return Ok(if hz > 33_000_000.0 { 40 } else { 26 });
+            }
+        }
         super::detect_xtal_via_uart_clkdiv(conn, 0x3FF4_0014, 1)
+    }
+
+    fn protocol_baud(&self, conn: &mut Connection, baud: u32) -> Result<u32> {
+        if conn.stub_active() {
+            return Ok(baud);
+        }
+        // ROM 按有漂移的 CK_8M 理解波特率，申报值要折回真实晶振。
+        let hz = rom_crystal_hz(conn)?;
+        if hz <= 0.0 {
+            return Ok(baud);
+        }
+        let valid = if hz > 33_000_000.0 {
+            40_000_000.0
+        } else {
+            26_000_000.0
+        };
+        Ok((baud as f64 * hz / valid).floor() as u32)
     }
 
     fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
@@ -144,4 +166,13 @@ impl ChipDefinition for Esp32 {
     fn supports_get_security_info(&self) -> bool {
         false
     }
+}
+
+/// ROM 在启动时算出的晶振频率（Hz）。stub 改时钟之后这个值仍然有效。
+fn rom_crystal_hz(conn: &mut Connection) -> Result<f64> {
+    const RTCCALICFG1: u32 = 0x3FF5_F06C;
+    let cali = (conn.read_reg(RTCCALICFG1)? >> 7) & 0x01FF_FFFF;
+    // eFuse word4 的低 8 位是 CK8M_FREQ。
+    let clk_8m = conn.read_reg(EFUSE_BLOCKS[0] + 4 * 4)? & 0xFF;
+    Ok(cali as f64 * 15625.0 * clk_8m as f64 / 40.0)
 }

@@ -1,7 +1,8 @@
 //! ESP32-H2 芯片定义。
 
 use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60003000,
+    lp_watchdog, push_named_feature, read_efuse, ChipDefinition, EfuseField, SpiRegisters,
+    Watchdog, SPI_REGS_V2_0X60003000,
 };
 use crate::connection::Connection;
 use crate::error::Result;
@@ -55,7 +56,46 @@ impl ChipDefinition for Esp32h2 {
         Ok(32)
     }
 
-    fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec!["BLE".into()])
+    fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
+        let word = conn.read_reg(EFUSE_BLOCKS[1] + 3 * 4)?;
+        let flash_cap = (word >> 24) & 0x07;
+        let mut features = vec![
+            "BT 5 (LE)".into(),
+            "IEEE802.15.4".into(),
+            "Single Core".into(),
+            "96MHz".into(),
+        ];
+        let flash = match flash_cap {
+            0 => "No Embedded Flash".to_string(),
+            1 => "Embedded Flash 4MB".to_string(),
+            2 => "Embedded Flash 2MB".to_string(),
+            3 => "Embedded Flash 1MB".to_string(),
+            _ => "Unknown Embedded Flash".to_string(),
+        };
+        let vendor = if matches!(flash_cap, 1..=3) {
+            match (word >> 29) & 0x07 {
+                1 => "XMC",
+                2 => "GD",
+                3 => "FM",
+                4 => "TT",
+                _ => "",
+            }
+        } else {
+            ""
+        };
+        push_named_feature(&mut features, flash, vendor);
+        Ok(features)
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        Some(lp_watchdog(
+            0x600B_1C00,
+            0x1C,
+            0x20,
+            0x24,
+            1 << 18,
+            true,
+            false,
+        ))
     }
 }

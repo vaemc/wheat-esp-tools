@@ -13,7 +13,8 @@ use serialport::SerialPort;
 use crate::command::{self, Cmd};
 use crate::error::{Error, Result};
 use crate::reset::{
-    hard_reset, reset_strategy_sequence, ResetAfter, ResetBefore, USB_SERIAL_JTAG_PID,
+    hard_reset, reset_strategy_sequence, ResetAfter, ResetBefore, ESPRESSIF_VID,
+    USB_SERIAL_JTAG_PID,
 };
 use crate::slip::{encode_frame, SlipDecoder};
 
@@ -126,7 +127,11 @@ impl std::fmt::Display for SecurityInfo {
                 .map(|i| format!("Secure Boot Key{i} is Revoked"))
                 .collect();
             if !revoked.is_empty() {
-                writeln!(f, "Secure Boot Key Revocation Status:\n  {}", revoked.join("\n  "))?;
+                writeln!(
+                    f,
+                    "Secure Boot Key Revocation Status:\n  {}",
+                    revoked.join("\n  ")
+                )?;
             }
         } else {
             writeln!(f, "Secure Boot: Disabled")?;
@@ -163,6 +168,7 @@ impl std::fmt::Display for SecurityInfo {
 pub struct Connection {
     port: Port,
     port_name: String,
+    usb_vid: u16,
     usb_pid: u16,
     decoder: SlipDecoder,
     baud: u32,
@@ -172,18 +178,18 @@ pub struct Connection {
     pub(crate) secure_download_mode: bool,
 }
 
-/// 查询串口对应的 USB PID（用于识别 USB-Serial-JTAG）。
-fn lookup_usb_pid(port_name: &str) -> u16 {
+/// 查询串口对应的 USB VID/PID。读不到描述符时为 `(0, 0)`。
+fn lookup_usb_ids(port_name: &str) -> (u16, u16) {
     if let Ok(ports) = serialport::available_ports() {
         for info in ports {
             if info.port_name.eq_ignore_ascii_case(port_name) {
                 if let serialport::SerialPortType::UsbPort(usb) = info.port_type {
-                    return usb.pid;
+                    return (usb.vid, usb.pid);
                 }
             }
         }
     }
-    0
+    (0, 0)
 }
 
 impl Connection {
@@ -193,11 +199,13 @@ impl Connection {
             .flow_control(serialport::FlowControl::None)
             .timeout(command::DEFAULT_TIMEOUT)
             .open_native()?;
+        let (usb_vid, usb_pid) = lookup_usb_ids(port_name);
 
         Ok(Connection {
             port,
             port_name: port_name.to_string(),
-            usb_pid: lookup_usb_pid(port_name),
+            usb_vid,
+            usb_pid,
             decoder: SlipDecoder::new(),
             baud: 115_200,
             status_len: 4,
@@ -214,7 +222,17 @@ impl Connection {
     }
 
     pub fn is_usb_serial_jtag(&self) -> bool {
-        self.usb_pid == USB_SERIAL_JTAG_PID
+        self.usb_vid == ESPRESSIF_VID && self.usb_pid == USB_SERIAL_JTAG_PID
+    }
+
+    /// USB-OTG CDC：PID 等于芯片 IMAGE_CHIP_ID（不是 Serial-JTAG 的 0x1001）。
+    pub fn is_usb_otg(&self, chip_id: u16) -> bool {
+        self.usb_vid == ESPRESSIF_VID && self.usb_pid == chip_id
+    }
+
+    /// 串口没有 USB 描述符（虚拟机、桥接端口等），USB-OTG 无法排除。
+    pub fn usb_ids_unknown(&self) -> bool {
+        self.usb_vid == 0 && self.usb_pid == 0
     }
 
     pub fn baud(&self) -> u32 {
@@ -238,7 +256,7 @@ impl Connection {
             return Ok(());
         }
 
-        let strategies = reset_strategy_sequence(self.usb_pid, before);
+        let strategies = reset_strategy_sequence(self.is_usb_serial_jtag(), before);
         let mut boot_log = String::new();
 
         for attempt in 0..MAX_CONNECT_ATTEMPTS {
@@ -335,7 +353,12 @@ impl Connection {
     }
 
     /// 写命令帧（写之前清空输入缓冲，避免残留响应干扰匹配）。
-    fn write_command_frame(&mut self, cmd: Cmd, data: &[u8], checksum: u32) -> Result<()> {
+    pub(crate) fn write_command_frame(
+        &mut self,
+        cmd: Cmd,
+        data: &[u8],
+        checksum: u32,
+    ) -> Result<()> {
         self.clear_input()?;
         let request = command::build_request(cmd, data, checksum);
         let frame = encode_frame(&request);
@@ -464,7 +487,10 @@ impl Connection {
     /// 重枚举把整单判失败（与官方 esptool 行为一致）。
     pub fn reset_after(&mut self, after: ResetAfter) -> Result<()> {
         let result = match after {
-            ResetAfter::HardReset => hard_reset(&mut self.port, self.usb_pid),
+            ResetAfter::HardReset => {
+                let usb_jtag = self.is_usb_serial_jtag();
+                hard_reset(&mut self.port, usb_jtag)
+            }
             ResetAfter::NoReset => self.soft_reset_to_bootloader(),
             ResetAfter::NoResetNoStub => Ok(()),
         };
@@ -480,10 +506,11 @@ impl Connection {
         if !self.stub_active() {
             return Ok(());
         }
-        // stub 下发送 FLASH_BEGIN(空) + FLASH_END(reboot) 重新加载 ROM loader
-        let begin = command::le32(&[0, 0, 0x400, 0]);
+        // stub 的 FLASH_BEGIN 必须带第 5 个 encrypted 字，否则会拒包。
+        let mut begin = command::le32(&[0, 0, 0x400, 0]);
+        begin.extend_from_slice(&0u32.to_le_bytes());
         self.command(Cmd::FlashBegin, &begin, 0)?;
-        // FLASH_END data: 0 = reboot
+        // FLASH_END data: 0 = reboot。芯片会掉线，只发不等应答。
         self.write_command_frame(Cmd::FlashEnd, &command::le32(&[0]), 0)?;
         Ok(())
     }

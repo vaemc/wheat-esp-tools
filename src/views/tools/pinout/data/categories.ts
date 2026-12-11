@@ -114,7 +114,8 @@ export const CATEGORIES: Category[] = [
     match: (p) =>
       anyIomuxIncludes(p, ["USB"]) ||
       anyAnalogIncludes(p, ["USB"]) ||
-      /^DM$|^DP$/i.test(p.name),
+      /^DM$|^DP$/i.test(p.name) ||
+      /^USB_D[PM]$/i.test(p.name),
   },
   {
     id: "mipi",
@@ -150,7 +151,7 @@ export const CATEGORIES: Category[] = [
     color: "#d946ef",
     textColor: "#ffffff",
     description: "SDIO 主机/从机",
-    match: (p) => anyIomuxIncludes(p, ["SD1", "SDIO"]),
+    match: (p) => anyIomuxIncludes(p, ["SD1", "SDIO", "SD2_"]),
   },
   {
     id: "analog",
@@ -168,7 +169,7 @@ export const CATEGORIES: Category[] = [
     color: "#fb7185",
     textColor: "#ffffff",
     description: "ANA_COMP 模拟比较器",
-    match: (p) => anyAnalogIncludes(p, ["ANA_COMP"]),
+    match: (p) => anyAnalogIncludes(p, ["ANA_COMP", "PAD_COMP"]),
   },
 ];
 

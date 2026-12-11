@@ -1,10 +1,11 @@
 //! ESP32-H21 芯片定义（继承自 ESP32-H2 架构，eFuse 基址不同）。
 //!
-//! 对照 esptool `targets/esp32h21.py`。
-//! 注意：esptool 目前未提供 H21 的 flasher stub，本芯片以 ROM loader 运行
-//! （写入/擦除可用但较慢；READ_FLASH 流式读取不可用）。
+//! 对照 esptool `targets/esp32h21.py`。stub 从 esptool v5.5 / flasher stub 2 起提供。
 
-use super::{read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60003000};
+use super::{
+    lp_watchdog, push_named_feature, read_efuse, ChipDefinition, EfuseField, SpiRegisters,
+    Watchdog, SPI_REGS_V2_0X60003000,
+};
 use crate::connection::Connection;
 use crate::error::Result;
 
@@ -44,9 +45,8 @@ impl ChipDefinition for Esp32h21 {
         SPI_REGS_V2_0X60003000
     }
 
-    /// esptool 尚未发布 H21 stub，回落 ROM loader。
     fn stub_source(&self, _revision: Option<(u32, u32)>) -> Option<&'static str> {
-        None
+        Some(include_str!("../../stubs/esp32h21.toml"))
     }
 
     fn revision(&self, conn: &mut Connection) -> Result<(u32, u32)> {
@@ -60,12 +60,40 @@ impl ChipDefinition for Esp32h21 {
         Ok(32)
     }
 
-    fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec![
+    fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
+        let word = conn.read_reg(EFUSE_BLOCKS[1] + 3 * 4)?;
+        let flash_cap = (word >> 24) & 0x07;
+        let mut features = vec![
             "BT 5 (LE)".into(),
             "IEEE802.15.4".into(),
             "Single Core".into(),
             "96MHz".into(),
-        ])
+        ];
+        if let Some(flash) = match flash_cap {
+            1 => Some("Embedded Flash 4MB".to_string()),
+            2 => Some("Embedded Flash 2MB".to_string()),
+            0 => None,
+            _ => Some("Unknown Embedded Flash".to_string()),
+        } {
+            let vendor = match (word >> 27) & 0x07 {
+                1 => "FM",
+                2 => "XMC",
+                _ => "",
+            };
+            push_named_feature(&mut features, flash, vendor);
+        }
+        Ok(features)
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        Some(lp_watchdog(
+            0x600B_1C00,
+            0x1C,
+            0x20,
+            0x24,
+            1 << 18,
+            true,
+            false,
+        ))
     }
 }

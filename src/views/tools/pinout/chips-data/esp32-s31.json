@@ -1,0 +1,2214 @@
+{
+  "id": "esp32-s31",
+  "name": "ESP32-S31",
+  "tagline": "RISC-V 双核 320 MHz + LP 核，Wi-Fi 6 + BT 5.4/Classic + 802.15.4",
+  "cpu": "RISC-V 32-bit 双核 (HP, 320 MHz) + RISC-V LP (40 MHz)",
+  "defaultVariant": "default",
+  "variants": [
+    {
+      "id": "default",
+      "label": "QFN-80 (8×8 mm)",
+      "layout": {
+        "type": "QFN",
+        "pinCount": 80,
+        "pinsPerSide": 20,
+        "centerPin": 81,
+        "packageName": "QFN-80+1"
+      },
+      "pins": [
+        {
+          "number": 1,
+          "name": "ANT",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 2,
+          "name": "VDDA3",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 3,
+          "name": "VDDA4",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 4,
+          "name": "CHIP_PU",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 5,
+          "name": "XTAL_32K_N/GPIO0",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO0",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO0",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_GPIO0",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO0",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT0",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "XTAL_32K_N"
+          ]
+        },
+        {
+          "number": 6,
+          "name": "XTAL_32K_P/GPIO1",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO1",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO1",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_GPIO1",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO1",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT1",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "XTAL_32K_P"
+          ]
+        },
+        {
+          "number": 7,
+          "name": "GPIO2",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO2",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO2",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA19_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_DTRN_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO2",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_SPI_CK_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT2",
+              "type": "O"
+            }
+          ],
+          "analog": []
+        },
+        {
+          "number": 8,
+          "name": "GPIO3",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO3",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO3",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA20_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_DSRN_PAD",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO3",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_SPI_CS_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT3",
+              "type": "O"
+            }
+          ],
+          "analog": []
+        },
+        {
+          "number": 9,
+          "name": "GPIO4",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO4",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO4",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA21_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_RTSN_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO4",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_SPI_D_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT4",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "DAC_CH0"
+          ]
+        },
+        {
+          "number": 10,
+          "name": "GPIO5",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO5",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO5",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA22_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_CTSN_PAD",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO5",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_SPI_Q_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT5",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "DAC_CH1"
+          ]
+        },
+        {
+          "number": 11,
+          "name": "VDDPST_1",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 12,
+          "name": "GPIO6",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO6",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO6",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_TXD_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO6",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_I2C_SCL_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT6",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "TOUCH_CH0"
+          ]
+        },
+        {
+          "number": 13,
+          "name": "GPIO7",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO7",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO7",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA23_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [
+            {
+              "f": "F0",
+              "name": "LP_UART_RXD_PAD",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "LP_GPIO7",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "LP_I2C_SDA_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LP_PROBE_TOP_OUT7",
+              "type": "O"
+            }
+          ],
+          "analog": [
+            "TOUCH_CH1"
+          ]
+        },
+        {
+          "number": 14,
+          "name": "GPIO8",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO8",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO8",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "GMAC_PHY_TXD0_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA0_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH2"
+          ]
+        },
+        {
+          "number": 15,
+          "name": "GPIO9",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_HOLD_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO9",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "GMAC_PHY_TXD1_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA1_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH3"
+          ]
+        },
+        {
+          "number": 16,
+          "name": "GPIO10",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_CS_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO10",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "GMAC_PHY_TXD2_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA2_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH4"
+          ]
+        },
+        {
+          "number": 17,
+          "name": "GPIO11",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_D_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO11",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "GMAC_PHY_TXD3_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA3_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH5"
+          ]
+        },
+        {
+          "number": 18,
+          "name": "VREF_TOUCH",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 19,
+          "name": "GPIO12",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_CK_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO12",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "GMAC_PHY_TXEN_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA4_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH6"
+          ]
+        },
+        {
+          "number": 20,
+          "name": "GPIO13",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_Q_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO13",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA5_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_RMII_CLK_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH7"
+          ]
+        },
+        {
+          "number": 21,
+          "name": "GPIO14",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_WP_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO14",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA6_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_RX_CLK_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH8"
+          ]
+        },
+        {
+          "number": 22,
+          "name": "GPIO15",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_IO4_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO15",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA7_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_PHY_RXDV_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH9"
+          ]
+        },
+        {
+          "number": 23,
+          "name": "GPIO16",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_IO5_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO16",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA8_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_PHY_RXD3_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH10"
+          ]
+        },
+        {
+          "number": 24,
+          "name": "GPIO17",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_IO6_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO17",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA9_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_PHY_RXD2_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH11"
+          ]
+        },
+        {
+          "number": 25,
+          "name": "GPIO18",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_IO7_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO18",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA10_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_PHY_RXD1_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH12"
+          ]
+        },
+        {
+          "number": 26,
+          "name": "GPIO19",
+          "type": "IO",
+          "supply": "VDDPST_1",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPI2_DQS_PAD",
+              "type": "O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO19",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA11_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "CNNT",
+              "name": "GMAC_PHY_RXD0_PAD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "TOUCH_CH13"
+          ]
+        },
+        {
+          "number": 27,
+          "name": "SDIO_DATA0",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO20",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO20",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_CK_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_DATA0",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 28,
+          "name": "SDIO_DATA1",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO21",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO21",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_D_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_DATA1",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 29,
+          "name": "SDIO_DATA2",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO22",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO22",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_Q_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_DATA2",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 30,
+          "name": "VDD_PSRAM_1P8_1",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 31,
+          "name": "SDIO_DATA3",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO23",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO23",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_CS_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_DATA3",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 32,
+          "name": "SDIO_CLK",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO24",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO24",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_HOLD_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_CLK",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 33,
+          "name": "SDIO_CMD",
+          "type": "IO",
+          "supply": "VDDPST_SD",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO25",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO25",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_WP_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "CNNT",
+              "name": "SDIO_CMD",
+              "type": "CNNT"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 34,
+          "name": "VDD_PSRAM_1P8_2",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 35,
+          "name": "VDD_LDO_1P8",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 36,
+          "name": "SPICS",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPICS",
+              "type": "O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO26",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 37,
+          "name": "SPIQ",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPIQ",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO27",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 38,
+          "name": "SPIWP",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPIWP",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO28",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 39,
+          "name": "VDD_SPI",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 40,
+          "name": "SPIHD",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPIHD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO30",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 41,
+          "name": "SPICLK",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPICLK",
+              "type": "O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO31",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 42,
+          "name": "SPID",
+          "type": "IO",
+          "supply": "VDD_SPI",
+          "resetAt": "WPU",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "SPID",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO32",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 43,
+          "name": "VCCA/VDDPST_2",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 44,
+          "name": "USB_DP",
+          "type": "Analog",
+          "supply": "VDDPST_2",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 45,
+          "name": "USB_DM",
+          "type": "Analog",
+          "supply": "VDDPST_2",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 46,
+          "name": "GPIO33",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "DRV=3",
+          "resetAfter": "USB_PU, IE, DRV=3",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO33",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO33",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA12_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "USB1P1_N0"
+          ]
+        },
+        {
+          "number": 47,
+          "name": "GPIO34",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "DRV=3",
+          "resetAfter": "USB_PU, IE, DRV=3",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO34",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO34",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA13_OUT_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "USB1P1_P0"
+          ]
+        },
+        {
+          "number": 48,
+          "name": "GPIO35",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO35",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO35",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "REF_GMAC_CLK_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA14_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CDATA0_PAD",
+              "type": "I1/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 49,
+          "name": "GPIO36",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO36",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO36",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA15_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CDATA1_PAD",
+              "type": "I1/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [],
+          "strapping": {
+            "purpose": "VDD_SPI 电压选择 (浮空；0=1.8V / 1=3.3V)"
+          }
+        },
+        {
+          "number": 50,
+          "name": "GPIO37",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO37",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO37",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA16_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CDATA2_PAD",
+              "type": "I1/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "PAD_COMP0"
+          ],
+          "strapping": {
+            "purpose": "JTAG 信号源选择 (须外部驱动；USB-Serial-JTAG / 普通 JTAG)"
+          }
+        },
+        {
+          "number": 51,
+          "name": "GPIO38",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO38",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO38",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA17_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CDATA3_PAD",
+              "type": "I1/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "PAD_COMP1"
+          ]
+        },
+        {
+          "number": 52,
+          "name": "GPIO39",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO39",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO39",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_DATA18_OUT_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CCLK_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "PAD_COMP2"
+          ]
+        },
+        {
+          "number": 53,
+          "name": "GPIO40",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO40",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO40",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_PCLK_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F4",
+              "name": "SD2_CCMD_PAD",
+              "type": "I1/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "PAD_COMP3"
+          ]
+        },
+        {
+          "number": 54,
+          "name": "VDDPST_3",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 55,
+          "name": "GPIO42",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO42",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO42",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH0_N"
+          ]
+        },
+        {
+          "number": 56,
+          "name": "GPIO43",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO43",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO43",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_H_ENABLE_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH0_P"
+          ]
+        },
+        {
+          "number": 57,
+          "name": "GPIO44",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO44",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO44",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_H_SYNC_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH1_N"
+          ]
+        },
+        {
+          "number": 58,
+          "name": "GPIO45",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO45",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO45",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "LCD_V_SYNC_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH1_P"
+          ]
+        },
+        {
+          "number": 59,
+          "name": "GPIO46",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO46",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO46",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA0_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH2_N"
+          ]
+        },
+        {
+          "number": 60,
+          "name": "GPIO47",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO47",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO47",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA1_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH2_P"
+          ]
+        },
+        {
+          "number": 61,
+          "name": "GPIO48",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO48",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO48",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA2_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH3_N"
+          ]
+        },
+        {
+          "number": 62,
+          "name": "GPIO49",
+          "type": "IO",
+          "supply": "VDDPST_3",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO49",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO49",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA3_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC1_CH3_P"
+          ]
+        },
+        {
+          "number": 63,
+          "name": "VREF_ADC",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 64,
+          "name": "VDDPST_4",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 65,
+          "name": "GPIO50",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO50",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO50",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA4_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH0_N"
+          ]
+        },
+        {
+          "number": 66,
+          "name": "GPIO51",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO51",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO51",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA5_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH0_P"
+          ]
+        },
+        {
+          "number": 67,
+          "name": "GPIO52",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO52",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO52",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_CS_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA6_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH1_N"
+          ]
+        },
+        {
+          "number": 68,
+          "name": "GPIO53",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO53",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO53",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_CK_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_DATA7_IN_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH1_P"
+          ]
+        },
+        {
+          "number": 69,
+          "name": "MTDO",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "MTDO",
+              "type": "O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO54",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_D_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_PCLK_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH2_N"
+          ]
+        },
+        {
+          "number": 70,
+          "name": "MTCK",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "MTCK",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO55",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_Q_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_XCLK_PAD",
+              "type": "O"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH2_P"
+          ]
+        },
+        {
+          "number": 71,
+          "name": "MTDI",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "MTDI",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO56",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_HOLD_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_V_SYNC_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH3_N"
+          ]
+        },
+        {
+          "number": 72,
+          "name": "MTMS",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "MTMS",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO57",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F2",
+              "name": "SPI2_WP_PAD",
+              "type": "I1/O/T"
+            },
+            {
+              "f": "F3",
+              "name": "CAM_H_SYNC_PAD",
+              "type": "I0"
+            }
+          ],
+          "lpio": [],
+          "analog": [
+            "ADC2_CH3_P"
+          ]
+        },
+        {
+          "number": 73,
+          "name": "GPIO58",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "UART0_TXD_PAD",
+              "type": "O"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO58",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 74,
+          "name": "GPIO59",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "IE",
+          "resetAfter": "",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "UART0_RXD_PAD",
+              "type": "I1"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO59",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 75,
+          "name": "GPIO60",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "WPU, IE",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO60",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO60",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [],
+          "strapping": {
+            "default": 1,
+            "purpose": "启动模式选择 (与 GPIO61 共同决定)，并控制 UART0 ROM 日志"
+          }
+        },
+        {
+          "number": 76,
+          "name": "GPIO61",
+          "type": "IO",
+          "supply": "VDDPST_4",
+          "resetAt": "WPU, IE",
+          "resetAfter": "WPU, IE",
+          "iomux": [
+            {
+              "f": "F0",
+              "name": "GPIO61",
+              "type": "I/O/T"
+            },
+            {
+              "f": "F1",
+              "name": "GPIO61",
+              "type": "I/O/T"
+            }
+          ],
+          "lpio": [],
+          "analog": [],
+          "strapping": {
+            "default": 1,
+            "purpose": "启动模式选择 (1=SPI Boot / 0=Joint Download，与 GPIO60 配合)"
+          }
+        },
+        {
+          "number": 77,
+          "name": "VDDA1",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 78,
+          "name": "XTAL_N",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 79,
+          "name": "XTAL_P",
+          "type": "Analog",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 80,
+          "name": "VDDA2",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        },
+        {
+          "number": 81,
+          "name": "GND",
+          "type": "Power",
+          "supply": "",
+          "resetAt": "",
+          "resetAfter": "",
+          "iomux": [],
+          "lpio": [],
+          "analog": []
+        }
+      ]
+    }
+  ],
+  "datasheetUrl": "https://www.espressif.com/sites/default/files/documentation/esp32-s31_datasheet_cn.pdf",
+  "verified": true,
+  "notes": "QFN-80 (8×8 mm)，中央 GND 为第 81 脚。引脚来自《ESP32-S31 系列芯片技术规格书》v0.6（Preliminary）。GPIO26–28 与 GPIO30–32 建议留给片外 Flash。",
+  "displayOrder": 15
+}

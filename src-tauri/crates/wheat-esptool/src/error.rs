@@ -60,7 +60,10 @@ impl Error {
 
     /// 写 Flash 失败后可降速整段重试的错误（超时 / IO；不含校验失败与取消）。
     pub fn is_retryable_write(&self) -> bool {
-        matches!(self, Error::Timeout { .. } | Error::Io(_) | Error::Serial(_))
+        matches!(
+            self,
+            Error::Timeout { .. } | Error::Io(_) | Error::Serial(_)
+        )
     }
 }
 
@@ -104,7 +107,11 @@ impl fmt::Display for Error {
             Error::Timeout { command } => write!(f, "command_timeout:{command}"),
             Error::ConnectionFailed(detail) => write!(f, "connect_failed:{detail}"),
             Error::Rom { command, code } => {
-                write!(f, "rom_error:{command}:0x{code:02X}:{}", rom_error_name(*code))
+                write!(
+                    f,
+                    "rom_error:{command}:0x{code:02X}:{}",
+                    rom_error_name(*code)
+                )
             }
             Error::InvalidResponse(detail) => write!(f, "invalid_response:{detail}"),
             Error::ChipDetect(detail) => write!(f, "chip_detect_failed:{detail}"),

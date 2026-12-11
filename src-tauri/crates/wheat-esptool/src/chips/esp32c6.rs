@@ -1,7 +1,8 @@
 //! ESP32-C6 芯片定义。
 
 use super::{
-    read_efuse, ChipDefinition, EfuseField, SpiRegisters, SPI_REGS_V2_0X60003000,
+    lp_watchdog, read_efuse, ChipDefinition, EfuseField, SpiRegisters, Watchdog,
+    SPI_REGS_V2_0X60003000,
 };
 use crate::connection::Connection;
 use crate::error::Result;
@@ -51,7 +52,34 @@ impl ChipDefinition for Esp32c6 {
         ))
     }
 
-    fn features(&self, _conn: &mut Connection) -> Result<Vec<String>> {
-        Ok(vec!["WiFi 6".into(), "BT 5".into()])
+    fn features(&self, conn: &mut Connection) -> Result<Vec<String>> {
+        let flash_cap = conn.read_reg(EFUSE_BLOCKS[1] + 4 * 4)? & 0x07;
+        let mut features = vec![
+            "Wi-Fi 6".into(),
+            "BT 5 (LE)".into(),
+            "IEEE802.15.4".into(),
+            "Single Core + LP Core".into(),
+            "160MHz".into(),
+        ];
+        match flash_cap {
+            1 => features.push("Embedded Flash 4MB".into()),
+            2 => features.push("Embedded Flash 8MB".into()),
+            0 => {}
+            _ => features.push("Unknown Embedded Flash".into()),
+        }
+        Ok(features)
+    }
+
+    fn watchdog(&self) -> Option<Watchdog> {
+        // USB-Serial/JTAG 上用看门狗复位会让端口消失，只关狗、不做看门狗硬复位。
+        Some(lp_watchdog(
+            0x600B_1C00,
+            0x18,
+            0x1C,
+            0x20,
+            1 << 18,
+            true,
+            false,
+        ))
     }
 }

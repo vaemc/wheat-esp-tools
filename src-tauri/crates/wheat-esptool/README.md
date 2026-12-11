@@ -30,13 +30,15 @@ MIT/Apache-2.0 双许可，来自 [esp-flasher-stub](https://github.com/esp-rs/e
 | ESP32 | magic | ✔ |
 | ESP32-C2 / C3 / C5 / C6 / H2 / S3 | chip_id + magic | ✔ |
 | ESP32-S2 | chip_id + magic | ✔ |
-| ESP32-P4 | chip_id + magic | ✔（RC1 版本自动选旧 stub） |
-| ESP32-C61 / H4 / S31 | chip_id | ✔ |
-| ESP32-H21 / E22 | chip_id | ✘（官方未发布，自动回落 ROM loader） |
+| ESP32-P4 | chip_id + magic | ✔（v3.0 之前自动选 RC1 stub） |
+| ESP32-C61 / H4 / H21 / S31 | chip_id | ✔ |
+| ESP32-E22 | chip_id | ✘（官方未发布，自动回落 ROM loader） |
 | ESP8266 | magic `0xFFF0C101` | ✔ |
 
-无 stub 的芯片（H21 / E22）连接后以 ROM loader 运行：写入（非压缩）、擦除、
-设备信息可用；`READ_FLASH` 流式读取不可用（返回 `unsupported:read_flash_requires_stub`）。
+stub 二进制对齐 esptool v5.7.0 的 flasher stub 2.0.0。无 stub 的芯片（目前只有 E22）
+连接后以 ROM loader 运行：写入（非压缩）、擦除、设备信息可用；`READ_FLASH` 流式读取
+不可用（返回 `unsupported:read_flash_requires_stub`）。ESP32-C3 开启 Secure Boot 时
+同样回落 ROM loader。
 
 ## 模块结构
 
@@ -226,7 +228,7 @@ ReadStart / ReadProgress { addr, read_bytes, total_bytes } / ReadDone
 stub 来源（任选其一，格式转换后放进本 crate 的 `stubs/` 目录）：
 
 - esptool 仓库 `esptool/targets/stub_flasher/2/<chip>.json`（JSON，字段同名，
-  `text`/`data` 为 base64；转成 TOML 即可，见 stubs 目录内现有文件的头注释）；
+  `text`/`data` 为 base64；转成 TOML 即可，字段与 `stubs/` 里现有文件相同）；
 - espflash 仓库 `resources/stubs/<chip>.toml`（可直接使用）。
 
 TOML 格式：`entry` / `text_start` / `text`(base64) / `data_start` / `data`(base64)。
