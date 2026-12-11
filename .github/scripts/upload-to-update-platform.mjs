@@ -8,9 +8,22 @@
  *   UPDATE_PLATFORM_BASE_URL=https://update.example.com \
  *   UPDATE_PLATFORM_DEPLOY_TOKEN=xxx \
  *   node .github/scripts/upload-to-update-platform.mjs <version>
+ *
+ * 可选环境变量：
+ *   UPDATE_UPLOAD_TIMEOUT_SEC  单次上传最长秒数（默认 1800）
+ *   UPDATE_UPLOAD_RETRIES      失败重试次数（默认 3）
  */
-import { basename, dirname, join } from "path";
-import { existsSync, readFileSync } from "fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir, platform as osPlatform } from "node:os";
+import { basename, dirname, join } from "node:path";
 
 const version = process.argv[2];
 const slug = process.env.APP_SLUG || "wheat-esp-tools";
@@ -18,6 +31,8 @@ const baseUrl = (process.env.UPDATE_PLATFORM_BASE_URL || "").replace(/\/+$/, "")
 const token = process.env.UPDATE_PLATFORM_DEPLOY_TOKEN || "";
 const metaPath = ".github/updater-platform.json";
 const assetListPath = ".github/release-assets.txt";
+const uploadTimeoutSec = Number(process.env.UPDATE_UPLOAD_TIMEOUT_SEC || 1800);
+const maxAttempts = Math.max(1, Number(process.env.UPDATE_UPLOAD_RETRIES || 3));
 
 if (!version) {
   console.error("Usage: node upload-to-update-platform.mjs <version>");
@@ -56,7 +71,6 @@ const assets = readFileSync(assetListPath, "utf8")
 
 let filePath = assets.find((p) => basename(p) === filename && !p.endsWith(".sig"));
 if (!filePath) {
-  // fallback: same dir as any listed asset
   const sibling = assets.find((p) => !p.endsWith(".sig"));
   if (sibling) {
     const candidate = join(dirname(sibling), filename);
@@ -82,40 +96,119 @@ if (!sigPath || !existsSync(sigPath)) {
 }
 
 const signature = readFileSync(sigPath, "utf8");
-const fileBytes = readFileSync(filePath);
 const endpoint = `${baseUrl}/api/ci/${encodeURIComponent(slug)}/releases/${encodeURIComponent(version)}/assets`;
+const fileBytes = statSync(filePath).size;
 
-console.log(`Uploading ${filename} (${fileBytes.length} bytes) -> ${endpoint}`);
+console.log(`Uploading ${filename} (${fileBytes} bytes) -> ${endpoint}`);
 console.log(`  platform=${meta.platform}`);
+console.log(`  timeout=${uploadTimeoutSec}s retries=${maxAttempts}`);
 
-const form = new FormData();
-form.set("platform", meta.platform);
-form.set("signature", signature);
-form.set("filename", filename);
-form.set(
-  "file",
-  new File([fileBytes], filename, { type: "application/octet-stream" })
-);
+/**
+ * AppImage 等大文件上传时，服务端常等收完 body 才回 headers。
+ * Node fetch/undici 默认 headersTimeout 约 5 分钟，会误杀慢速链路。
+ * curl 按整次请求计时，更适合 CI 大文件；磁盘直传也不占双倍内存。
+ */
+function uploadOnce() {
+  const curlBin = osPlatform() === "win32" ? "curl.exe" : "curl";
+  const tmp = mkdtempSync(join(tmpdir(), "wheat-upd-"));
+  const sigFile = join(tmp, "signature.txt");
+  const bodyFile = join(tmp, "response-body.txt");
 
-const res = await fetch(endpoint, {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${token}`,
-  },
-  body: form,
-});
+  // curl -F 路径在 Windows 上用正斜杠更稳
+  const curlPath = (p) => p.replace(/\\/g, "/");
 
-const text = await res.text();
-let data;
-try {
-  data = JSON.parse(text);
-} catch {
-  data = { raw: text };
+  try {
+    writeFileSync(sigFile, signature, "utf8");
+    const args = [
+      "-sS",
+      "-X",
+      "POST",
+      "--connect-timeout",
+      "60",
+      "--max-time",
+      String(uploadTimeoutSec),
+      "-H",
+      `Authorization: Bearer ${token}`,
+      "-F",
+      `platform=${meta.platform}`,
+      "-F",
+      `signature=<${curlPath(sigFile)};type=text/plain`,
+      "-F",
+      `filename=${filename}`,
+      "-F",
+      `file=@${curlPath(filePath)};type=application/octet-stream;filename=${filename}`,
+      "-o",
+      curlPath(bodyFile),
+      "-w",
+      "%{http_code}",
+      endpoint,
+    ];
+
+    const result = spawnSync(curlBin, args, {
+      encoding: "utf8",
+      maxBuffer: 2 * 1024 * 1024,
+    });
+
+    if (result.error) {
+      return { ok: false, error: result.error.message, status: 0, data: null };
+    }
+
+    const status = Number((result.stdout || "").trim());
+    const text = existsSync(bodyFile) ? readFileSync(bodyFile, "utf8") : "";
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { raw: text };
+    }
+
+    if (result.status !== 0 && !status) {
+      return {
+        ok: false,
+        error: result.stderr?.trim() || `curl exit ${result.status}`,
+        status: 0,
+        data,
+      };
+    }
+
+    if (!Number.isFinite(status) || status < 200 || status >= 300) {
+      return {
+        ok: false,
+        error: result.stderr?.trim() || `HTTP ${status}`,
+        status,
+        data,
+      };
+    }
+
+    return { ok: true, status, data };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
-if (!res.ok) {
-  console.error("Upload failed:", res.status, data);
-  process.exit(1);
+function sleepSync(ms) {
+  const sab = new SharedArrayBuffer(4);
+  Atomics.wait(new Int32Array(sab), 0, 0, ms);
 }
 
-console.log("Uploaded to Wheat Update Platform:", data);
+let last;
+for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+  if (attempt > 1) {
+    const delayMs = Math.min(60_000, 5_000 * 2 ** (attempt - 2));
+    console.log(`Retry ${attempt}/${maxAttempts} after ${delayMs}ms...`);
+    sleepSync(delayMs);
+  } else {
+    console.log(`Attempt ${attempt}/${maxAttempts}...`);
+  }
+
+  last = uploadOnce();
+  if (last.ok) {
+    console.log("Uploaded to Wheat Update Platform:", last.data);
+    process.exit(0);
+  }
+
+  console.error(`Upload attempt ${attempt} failed:`, last.status || "", last.error, last.data);
+}
+
+console.error("Upload failed after retries:", last?.status, last?.data || last?.error);
+process.exit(1);
