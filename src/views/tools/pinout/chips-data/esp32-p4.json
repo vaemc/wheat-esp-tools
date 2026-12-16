@@ -2392,6 +2392,7 @@
     {
       "id": "v1",
       "label": "v1.x",
+      "datasheetUrl": "https://documentation.espressif.com/esp32-p4-chip-revision-v1.3_datasheet_en.pdf",
       "layout": {
         "type": "QFN",
         "pinCount": 104,

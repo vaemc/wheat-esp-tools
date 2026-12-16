@@ -1,15 +1,45 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { storeToRefs } from "pinia";
+import { open } from "@tauri-apps/plugin-shell";
+import { message } from "ant-design-vue";
+import { FileTextOutlined } from "@ant-design/icons-vue";
 import { useI18n } from "vue-i18n";
 import { usePinoutStore } from "../store";
 import { CHIPS } from "../chips/registry";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const store = usePinoutStore();
-const { searchQuery, chip, chipId, variantId } = storeToRefs(store);
+const { searchQuery, chip, chipId, variant } = storeToRefs(store);
 
 // CHIPS 是静态注册表，不需要走 store
 const chipOptions = CHIPS.map((c) => ({ value: c.id, label: c.name }));
+
+const datasheetUrl = computed(() => {
+  const language = locale.value === "zh" ? "cn" : "en";
+  const url = variant.value.datasheetUrl ?? chip.value.datasheetUrl;
+  return url?.replace(/_datasheet_(cn|en)\.pdf$/, `_datasheet_${language}.pdf`);
+});
+
+const datasheetTitle = computed(() => {
+  const name = chip.value.variants.length > 1
+    ? `${chip.value.name} ${variant.value.label}`
+    : chip.value.name;
+  return t("pinout.datasheetTitle", { chip: name });
+});
+
+async function openDatasheet() {
+  const url = datasheetUrl.value;
+  if (!url) return;
+
+  const chipId = chip.value.id;
+  try {
+    await open(url);
+  } catch {
+    console.error("[pinout] Failed to open datasheet in browser", chipId);
+    message.error(t("pinout.datasheetOpenFailed"));
+  }
+}
 
 function onChipChange(value: string | number | unknown) {
   if (typeof value === "string") store.setChip(value);
@@ -84,17 +114,30 @@ function onChipChange(value: string | number | unknown) {
         </button>
       </div>
 
-      <div class="chip-select">
-        <span class="select-label">{{ t("pinout.chipLabel") }}</span>
-        <a-select
-          class="chip-dropdown"
-          :value="chipId"
-          :options="chipOptions"
-          :bordered="false"
-          size="small"
-          dropdown-class-name="pinout-chip-dropdown"
-          @change="onChipChange"
-        />
+      <div class="chip-actions">
+        <div class="chip-select">
+          <span class="select-label">{{ t("pinout.chipLabel") }}</span>
+          <a-select
+            class="chip-dropdown"
+            :value="chipId"
+            :options="chipOptions"
+            :bordered="false"
+            size="small"
+            dropdown-class-name="pinout-chip-dropdown"
+            @change="onChipChange"
+          />
+        </div>
+        <button
+          v-if="datasheetUrl"
+          type="button"
+          class="datasheet-link"
+          :title="datasheetTitle"
+          :aria-label="datasheetTitle"
+          @click="openDatasheet"
+        >
+          <FileTextOutlined aria-hidden="true" />
+          <span class="datasheet-label">{{ t("pinout.datasheet") }}</span>
+        </button>
       </div>
 
       <div v-if="chip.variants.length > 1" class="version-switch">
@@ -102,7 +145,7 @@ function onChipChange(value: string | number | unknown) {
           v-for="v in chip.variants"
           :key="v.id"
           class="ver-btn"
-          :class="{ active: variantId === v.id }"
+          :class="{ active: variant.id === v.id }"
           @click="store.setVariant(v.id)"
         >
           {{ v.label }}
@@ -230,6 +273,40 @@ function onChipChange(value: string | number | unknown) {
   background: rgba(148, 163, 184, 0.4);
 }
 
+.chip-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.datasheet-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 9px;
+  height: 34px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.08);
+  color: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.datasheet-link:hover,
+.datasheet-link:focus-visible {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--pinout-accent);
+}
+
+.datasheet-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .chip-select {
   display: flex;
   align-items: center;
@@ -327,7 +404,8 @@ function onChipChange(value: string | number | unknown) {
 
 /* 容器较窄时：副标题先消失，再消失全部品牌文字，只留 logo */
 @container pinout (max-width: 900px) {
-  .brand p {
+  .brand p,
+  .datasheet-label {
     display: none;
   }
 }
@@ -344,7 +422,8 @@ function onChipChange(value: string | number | unknown) {
 /* 不支持容器查询的浏览器使用视口媒体查询 */
 @supports not (container-type: inline-size) {
   @media (max-width: 900px) {
-    .brand p {
+    .brand p,
+    .datasheet-label {
       display: none;
     }
   }
