@@ -84,6 +84,8 @@ export interface ChipVariant {
   id: string;
   /** Human-readable label, e.g. "v3.x" or "QFN-40". */
   label: string;
+  /** Optional revision-specific datasheet, overriding the chip's default. */
+  datasheetUrl?: string;
   layout: PackageLayout;
   pins: PinInfo[];
 }

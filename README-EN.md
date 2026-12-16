@@ -426,7 +426,7 @@ Interactive ESP32-family pin function diagrams. Data comes from Espressif datash
 - IO MUX / LP IO MUX multiplexing
 - Analog functions (ADC, DAC, …)
 
-The footer shows CPU, package, and pin count, with links to the matching datasheet.
+Select **Datasheet** next to the chip selector to open the official datasheet in your default browser. The datasheet follows the app language. For ESP32-P4, `v3.x` opens the series datasheet and `v1.x` opens the datasheet for chip revision v1.3. The footer shows the CPU, package, and pin count.
 
 ---
 
