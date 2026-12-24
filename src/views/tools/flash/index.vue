@@ -505,7 +505,7 @@ const uploadHandle = async (paths: string | string[]) => {
   if (pathList.length === 0) {
     return;
   }
-  const filename = pathList[0].replace(/^.*[\\/]/, "");
+  const filename = pathList[0].replace(/^.*[\\/]/, "").toLowerCase();
 
   if (
     pathList.length === 1 &&

@@ -1,5 +1,5 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Windows 下一律走 GUI 子系统，避免 debug / 右键启动时弹出命令行窗口。
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use btleplug::api::Peripheral;
 use btleplug::api::{Central, CentralEvent, Manager as _, ScanFilter};
@@ -32,6 +32,7 @@ mod espflash_ops;
 mod font;
 mod image;
 mod mmap;
+mod quick_flash;
 mod serial;
 mod window_state;
 
@@ -822,12 +823,24 @@ async fn extract_lvgl_font_chars(
 }
 
 fn main() {
+    quick_flash::hide_console_for_flash_launch();
+
     let work = app_workdir();
     if let Err(e) = env::set_current_dir(&work) {
         eprintln!("设置工作目录失败 ({work:?}): {e}");
     }
 
+    let flash_bin = quick_flash::init_from_env();
+    let import_flash = if flash_bin.is_none() {
+        quick_flash::init_import_from_env()
+    } else {
+        None
+    };
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            quick_flash::handle_second_instance(app, argv);
+        }))
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
@@ -876,10 +889,22 @@ fn main() {
             espflash_ops::espflash_device_info,
             espflash_ops::espflash_merge_bin,
             espflash_ops::espflash_cancel,
+            quick_flash::quick_flash_get_bin,
+            quick_flash::quick_flash_close,
+            quick_flash::shell_take_pending_import,
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
-            window_state::attach(&handle);
+            quick_flash::register_context_menu();
+            window_state::attach(&handle, flash_bin.is_none());
+            if let Some(path) = flash_bin.clone() {
+                if let Err(e) = quick_flash::open_window(&handle, path) {
+                    eprintln!("[quick-flash] {e}");
+                    handle.exit(1);
+                }
+            } else if import_flash.is_some() {
+                crate::window_state::show_main(&handle);
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

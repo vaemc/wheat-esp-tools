@@ -12,6 +12,7 @@ const PREFS_FILE: &str = "ui-prefs.json";
 const GEOMETRY_FILE: &str = "window-geometry.json";
 
 static REMEMBER: AtomicBool = AtomicBool::new(true);
+static GEOMETRY_APPLIED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -180,11 +181,24 @@ fn restore_geometry(window: &WebviewWindow, geometry: &WindowGeometry) {
     }
 }
 
+fn apply_saved_geometry(window: &WebviewWindow) {
+    if GEOMETRY_APPLIED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if REMEMBER.load(Ordering::SeqCst) {
+        if let Some(geometry) = load_geometry(window.app_handle()) {
+            restore_geometry(window, &geometry);
+        }
+    }
+}
+
 /// 启动时加载偏好、按需恢复几何，并在关闭时保存。
 ///
 /// 主窗口在 `tauri.conf.json` 中以 `visible: false` 创建，先恢复几何再 `show`，
 /// 避免先闪默认位置再跳到上次位置。
-pub fn attach(app: &AppHandle) {
+///
+/// `show_main_window` 为 false 时保持隐藏（右键烧录 `.bin` 只开悬浮窗）。
+pub fn attach(app: &AppHandle, show_main_window: bool) {
     let prefs = load_prefs(app);
     REMEMBER.store(prefs.remember_window_state, Ordering::SeqCst);
 
@@ -192,23 +206,38 @@ pub fn attach(app: &AppHandle) {
         return;
     };
 
-    if prefs.remember_window_state {
-        if let Some(geometry) = load_geometry(app) {
-            restore_geometry(&window, &geometry);
-        }
+    if show_main_window {
+        apply_saved_geometry(&window);
+        let _ = window.set_skip_taskbar(false);
+        let _ = window.show();
+        let _ = window.set_focus();
+        crate::quick_flash::mark_main_shown();
+    } else {
+        let _ = window.set_skip_taskbar(true);
+        let _ = window.hide();
     }
-
-    let _ = window.show();
-    let _ = window.set_focus();
 
     let window_for_event = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { .. } = event {
-            if REMEMBER.load(Ordering::SeqCst) {
+            if REMEMBER.load(Ordering::SeqCst) && crate::quick_flash::main_was_shown() {
                 let _ = save_geometry(&window_for_event);
             }
         }
     });
+}
+
+/// 二次启动普通实例时显示主窗口（可能此前因右键烧录而隐藏）。
+pub fn show_main(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    apply_saved_geometry(&window);
+    let _ = window.set_skip_taskbar(false);
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    crate::quick_flash::mark_main_shown();
 }
 
 /// 退出时再保存一次（部分平台可能不经过 CloseRequested）。
@@ -217,6 +246,9 @@ pub fn on_run_event(app: &AppHandle, event: &RunEvent) {
         return;
     }
     if !REMEMBER.load(Ordering::SeqCst) {
+        return;
+    }
+    if !crate::quick_flash::main_was_shown() {
         return;
     }
     if let Some(window) = app.get_webview_window("main") {

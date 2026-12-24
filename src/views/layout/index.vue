@@ -28,10 +28,53 @@
   </div>
 </template>
 <script setup lang="ts">
+import { onMounted, onUnmounted } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { message } from "ant-design-vue";
 import Terminal from "@/components/Terminal.vue";
 import DeviceTopBar from "@/components/DeviceTopBar.vue";
 import EspflashProgressBar from "@/components/EspflashProgressBar.vue";
 import AppSider from "./AppSider.vue";
+import i18n from "@/locales/i18n";
+import { useHistoryStore } from "@/stores/history";
+import { useImportToFlash } from "@/views/tools/firmware/composables/useImportToFlash";
+
+const historyStore = useHistoryStore();
+const { importConfig } = useImportToFlash();
+let unlistenImport: UnlistenFn | null = null;
+let importing = Promise.resolve();
+
+function importFromShell(path: string) {
+  importing = importing.then(async () => {
+    try {
+      const ok = await importConfig(path);
+      if (ok) {
+        historyStore.addPath(path);
+        return;
+      }
+      message.error(i18n.global.t("firmware.importFailed"));
+    } catch {
+      message.error(i18n.global.t("firmware.importFailed"));
+    }
+  });
+  return importing;
+}
+
+onMounted(async () => {
+  unlistenImport = await listen<string>("import-flash-config", (event) => {
+    void invoke("shell_take_pending_import");
+    void importFromShell(event.payload);
+  });
+  const pending = await invoke<string | null>("shell_take_pending_import");
+  if (pending) {
+    await importFromShell(pending);
+  }
+});
+
+onUnmounted(() => {
+  unlistenImport?.();
+});
 </script>
 <style scoped>
 .app-root {

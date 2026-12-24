@@ -13,7 +13,7 @@ export function useImportToFlash() {
   const store = useToolsStore();
 
   async function applyFlashConfig(path: string): Promise<boolean> {
-    const filename = basename(path);
+    const filename = basename(path).toLowerCase();
     let config;
 
     if (filename === "flasher_args.json") {
@@ -24,15 +24,18 @@ export function useImportToFlash() {
       return false;
     }
 
-    store.firmwareList = config.flashFiles;
-
     await Promise.all(
-      store.firmwareList.map(async (item) => {
-        const fileInfo = await getFileInfo(item.path);
-        item.size = formatBytes(fileInfo.len);
+      config.flashFiles.map(async (item) => {
+        try {
+          const fileInfo = await getFileInfo(item.path);
+          item.size = formatBytes(fileInfo.len);
+        } catch {
+          item.size = "";
+        }
       })
     );
 
+    store.firmwareList = config.flashFiles;
     return true;
   }
 

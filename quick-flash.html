@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>烧录 BIN</title>
+    <link rel="stylesheet" href="/src/quick-flash/style.css" />
+  </head>
+  <body>
+    <div class="qf" id="app" tabindex="0">
+      <header class="qf-head">
+        <div class="qf-title">烧录到地址 0</div>
+        <div class="qf-file" id="fileName">未指定文件</div>
+      </header>
+
+      <section class="qf-ports">
+        <div class="qf-ports__label">
+          <span>串口</span>
+          <span class="qf-hint">↑↓ 选择 · Enter / 点击烧录 · Esc 关闭</span>
+        </div>
+        <div id="emptyPorts" class="qf-empty">未检测到串口，插入设备后会自动刷新</div>
+        <ul id="portList" class="qf-list" hidden></ul>
+      </section>
+
+      <section class="qf-progress">
+        <div class="qf-bar">
+          <div id="barFill" class="qf-bar__fill"></div>
+        </div>
+        <div id="status" class="qf-status">选择串口后回车或点击即可烧录</div>
+      </section>
+
+      <section id="log" class="qf-log"></section>
+    </div>
+    <script type="module" src="/src/quick-flash/main.ts"></script>
+  </body>
+</html>
