@@ -12,13 +12,15 @@ const WAVE_FORMAT_PCM = 0x0001;
 const WAVE_FORMAT_IEEE_FLOAT = 0x0003;
 const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
 
-/** PCM / IEEE float 的 WAVE_FORMAT_EXTENSIBLE SubFormat GUID（前 4 字节为 format tag） */
-function extensibleSubFormatTag(view: DataView, fmtChunkStart: number): number {
-  // fmt 扩展区：18 字节基础后还有 cbSize；SubFormat 通常在 chunkStart+24
-  if (view.byteLength < fmtChunkStart + 28) {
-    return 0;
-  }
-  return view.getUint16(fmtChunkStart + 24, true);
+// PCM 和 IEEE Float 的 SubFormat GUID 仅前四字节不同。
+const guidSuffix = [0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+
+function extensibleSubFormatTag(view: DataView, start: number, size: number): number {
+  if (size < 40) return 0;
+  const extensionSize = view.getUint16(start + 16, true);
+  if (extensionSize < 22 || extensionSize > size - 18) return 0;
+  if (!guidSuffix.every((byte, i) => view.getUint8(start + 28 + i) === byte)) return 0;
+  return view.getUint32(start + 24, true);
 }
 
 function readAscii(view: DataView, offset: number, length: number) {
@@ -30,7 +32,7 @@ function readAscii(view: DataView, offset: number, length: number) {
 }
 
 /** 解析 PCM / IEEE float WAV（含 WAVE_FORMAT_EXTENSIBLE） */
-export function decodeWav(buffer: ArrayBuffer): DecodedWav {
+function parseWav(buffer: ArrayBuffer) {
   const view = new DataView(buffer);
   if (buffer.byteLength < 12 || readAscii(view, 0, 4) !== "RIFF") {
     throw new Error("NOT_WAV");
@@ -46,7 +48,7 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
   let bitsPerSample = 0;
   let dataOffset = -1;
   let dataSize = 0;
-  let fmtChunkStart = -1;
+
 
   while (offset + 8 <= view.byteLength) {
     const id = readAscii(view, offset, 4);
@@ -61,8 +63,10 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
       break;
     }
     if (id === "fmt " && size >= 16) {
-      fmtChunkStart = chunkStart;
       audioFormat = view.getUint16(chunkStart, true);
+      if (audioFormat === WAVE_FORMAT_EXTENSIBLE) {
+        audioFormat = extensibleSubFormatTag(view, chunkStart, size);
+      }
       channels = view.getUint16(chunkStart + 2, true);
       sampleRate = view.getUint32(chunkStart + 4, true);
       bitsPerSample = view.getUint16(chunkStart + 14, true);
@@ -70,52 +74,37 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
       dataOffset = chunkStart;
       dataSize = size;
       // 继续扫完也可以，但 data 后通常结束
-      if (fmtChunkStart >= 0) {
+      if (audioFormat) {
         break;
       }
     }
     offset = chunkStart + size + (size % 2);
   }
 
-  if (audioFormat === WAVE_FORMAT_EXTENSIBLE && fmtChunkStart >= 0) {
-    const tag = extensibleSubFormatTag(view, fmtChunkStart);
-    if (tag === WAVE_FORMAT_PCM || tag === WAVE_FORMAT_IEEE_FLOAT) {
-      audioFormat = tag;
-    }
-  }
-
+  const isFloat = audioFormat === WAVE_FORMAT_IEEE_FLOAT;
   if (
     dataOffset < 0 ||
     !channels ||
     !sampleRate ||
-    !bitsPerSample ||
-    (audioFormat !== WAVE_FORMAT_PCM && audioFormat !== WAVE_FORMAT_IEEE_FLOAT)
+    (isFloat ? bitsPerSample !== 32 :
+      audioFormat !== WAVE_FORMAT_PCM || ![8, 16, 24, 32].includes(bitsPerSample))
   ) {
     throw new Error("UNSUPPORTED_WAV");
   }
 
-  const bytesPerSample = bitsPerSample / 8;
-  if (!Number.isInteger(bytesPerSample) || bytesPerSample <= 0) {
-    throw new Error("UNSUPPORTED_WAV");
-  }
+  const frameCount = Math.floor(dataSize / ((bitsPerSample / 8) * channels));
+  if (!frameCount) throw new Error("UNSUPPORTED_WAV");
+  return { dataOffset, frameCount, channels, sampleRate, bitsPerSample, isFloat };
+}
 
-  // 部分文件 data size 写成 0xFFFFFFFF，按剩余字节估算
-  let usable = dataSize;
-  if (usable === 0xffffffff || dataOffset + usable > view.byteLength) {
-    usable = view.byteLength - dataOffset;
-  }
-
-  const frameCount = Math.floor(usable / (bytesPerSample * channels));
-  if (frameCount <= 0) {
-    throw new Error("UNSUPPORTED_WAV");
-  }
-
+export function decodeWav(buffer: ArrayBuffer): DecodedWav {
+  const { dataOffset, frameCount, channels, sampleRate, bitsPerSample, isFloat } = parseWav(buffer);
+  const view = new DataView(buffer);
   const samples = new Float32Array(frameCount * channels);
   let p = dataOffset;
-  const isFloat = audioFormat === WAVE_FORMAT_IEEE_FLOAT;
 
   for (let i = 0; i < frameCount * channels; i++) {
-    if (isFloat && bitsPerSample === 32) {
+    if (isFloat) {
       samples[i] = view.getFloat32(p, true);
       p += 4;
     } else if (bitsPerSample === 8) {
@@ -146,8 +135,8 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
 }
 
 export function probeWav(buffer: ArrayBuffer): WavProbeInfo {
-  const wav = decodeWav(buffer);
-  const samplesPerChannel = Math.floor(wav.samples.length / wav.channels);
+  const wav = parseWav(buffer);
+  const samplesPerChannel = wav.frameCount;
   return {
     sampleRate: wav.sampleRate,
     channels: wav.channels,

@@ -1,7 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "ant-design-vue";
 import {
-  ensureEspflashListeners,
   formatEspflashErrorDetail,
   formatEspflashMessage,
   getEspflashErrorDetail,
@@ -100,7 +99,6 @@ async function withJob<T>(
   startMessageKey: string,
   run: (jobId: string) => Promise<T>
 ): Promise<T> {
-  await ensureEspflashListeners();
   const store = useEspflashStore();
   await store.bind();
 

@@ -23,8 +23,7 @@ export interface EspflashLogPayload {
 
 export type ProgressHandler = (payload: EspflashProgressPayload) => void;
 
-let progressUnlisten: UnlistenFn | null = null;
-let logUnlisten: UnlistenFn | null = null;
+let subscriptions: UnlistenFn[] = [];
 let listenersReady: Promise<void> | null = null;
 const progressHandlers = new Set<ProgressHandler>();
 
@@ -146,14 +145,16 @@ export function ensureEspflashListeners(): Promise<void> {
   if (listenersReady) {
     return listenersReady;
   }
+  const current = subscriptions;
+  const register = (stop: UnlistenFn) => {
+    if (current !== subscriptions) {
+      stop();
+      throw new Error("ESPFLASH_LISTENERS_DISPOSED");
+    }
+    current.push(stop);
+  };
   listenersReady = (async () => {
-    // 防止 HMR / 重复绑定留下旧监听 → 终端日志翻倍
-    progressUnlisten?.();
-    logUnlisten?.();
-    progressUnlisten = null;
-    logUnlisten = null;
-
-    progressUnlisten = await listen<EspflashProgressPayload>(
+    register(await listen<EspflashProgressPayload>(
       "espflash_progress",
       (event) => {
         const payload = event.payload;
@@ -161,8 +162,8 @@ export function ensureEspflashListeners(): Promise<void> {
           handler(payload);
         }
       }
-    );
-    logUnlisten = await listen<EspflashLogPayload>("espflash_log", (event) => {
+    ));
+    register(await listen<EspflashLogPayload>("espflash_log", (event) => {
       const { messageKey, params } = event.payload ?? {};
       if (!messageKey) {
         return;
@@ -171,8 +172,14 @@ export function ensureEspflashListeners(): Promise<void> {
         formatEspflashMessage(messageKey, params ?? {}),
         espflashLogLevel(messageKey)
       );
-    });
-  })();
+    }));
+  })().catch((error) => {
+    if (current === subscriptions) {
+      listenersReady = null;
+      for (const stop of current.splice(0)) stop();
+    }
+    throw error;
+  });
   return listenersReady;
 }
 
@@ -184,7 +191,6 @@ if (import.meta.hot) {
 
 export function onEspflashProgress(handler: ProgressHandler): () => void {
   progressHandlers.add(handler);
-  void ensureEspflashListeners();
   return () => {
     progressHandlers.delete(handler);
   };
@@ -197,10 +203,9 @@ export function newEspflashJobId(prefix = "job"): string {
 }
 
 export function disposeEspflashListeners() {
-  progressUnlisten?.();
-  logUnlisten?.();
-  progressUnlisten = null;
-  logUnlisten = null;
+  const previous = subscriptions;
+  subscriptions = [];
   listenersReady = null;
   progressHandlers.clear();
+  for (const stop of previous) stop();
 }

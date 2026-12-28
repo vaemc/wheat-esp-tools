@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use super::connect::parse_u32;
@@ -8,6 +8,29 @@ use super::types::{hex_addr, p, FlashItem};
 
 /// 合并输出上限，避免超大稀疏地址把内存打爆（约 256 MiB）。
 const MAX_MERGE_BYTES: u64 = 256 * 1024 * 1024;
+
+fn read_segment(path: &str, offset: u32, total: u64) -> Result<Vec<u8>, String> {
+    let limit = MAX_MERGE_BYTES
+        .checked_sub(total.max(u64::from(offset)))
+        .ok_or("merge_too_large")?;
+    let read_error = |e| format!("read_file_failed:{path}:{e}");
+    let file = fs::File::open(path).map_err(read_error)?;
+    if file.metadata().map_err(read_error)?.len() > limit {
+        return Err("merge_too_large".into());
+    }
+    // 文件在检查后仍可能增长，多读一个字节检测超限。
+    let mut data = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(read_error)?;
+    if data.len() as u64 > limit {
+        return Err("merge_too_large".into());
+    }
+    if data.is_empty() {
+        return Err(format!("empty_file:{path}"));
+    }
+    Ok(data)
+}
 
 /// 按地址合并多个 bin（0xFF 填充空隙），对齐 esptool `merge-bin` 的常见用法。
 pub fn merge_bins(
@@ -26,12 +49,8 @@ pub fn merge_bins(
 
     for item in items {
         let offset = parse_u32(&item.offset)?;
-        let data =
-            fs::read(&item.path).map_err(|e| format!("read_file_failed:{}:{e}", item.path))?;
-        if data.is_empty() {
-            return Err(format!("empty_file:{}", item.path));
-        }
-        total_input = total_input.saturating_add(data.len() as u64);
+        let data = read_segment(&item.path, offset, total_input)?;
+        total_input += data.len() as u64;
         segments.push((offset, data));
     }
 
@@ -53,9 +72,7 @@ pub fn merge_bins(
         }
     }
 
-    let last = segments
-        .last()
-        .ok_or_else(|| "no_segments".to_string())?;
+    let last = segments.last().ok_or_else(|| "no_segments".to_string())?;
     let out_len_u64 = (last.0 as u64)
         .checked_add(last.1.len() as u64)
         .ok_or_else(|| "merge_too_large".to_string())?;
@@ -71,18 +88,21 @@ pub fn merge_bins(
         p(&[("bytes", fmt_bytes(out_len as u64))]),
     );
 
-    let mut out = vec![0xFFu8; out_len];
+    let mut out = Vec::new();
+    out.try_reserve_exact(out_len)
+        .map_err(|_| "merge_too_large")?;
+    out.resize(out_len, 0xFFu8);
     let mut written: u64 = 0;
 
-    for (offset, data) in &segments {
-        let start = *offset as usize;
+    for (offset, data) in segments {
+        let start = offset as usize;
         let end = start
             .checked_add(data.len())
-            .ok_or_else(|| format!("write_offset_overflow:{}", hex_addr(*offset)))?;
+            .ok_or_else(|| format!("write_offset_overflow:{}", hex_addr(offset)))?;
         if end > out.len() {
-            return Err(format!("segment_oob:{}", hex_addr(*offset)));
+            return Err(format!("segment_oob:{}", hex_addr(offset)));
         }
-        out[start..end].copy_from_slice(data);
+        out[start..end].copy_from_slice(&data);
         written = written.saturating_add(data.len() as u64);
         let percent = 15.0 + 70.0 * (written as f64 / total_input.max(1) as f64);
         emitter.emit(
@@ -90,10 +110,10 @@ pub fn merge_bins(
             percent,
             "mergeSegment",
             p(&[
-                ("addr", hex_addr(*offset)),
+                ("addr", hex_addr(offset)),
                 ("bytes", fmt_bytes(data.len() as u64)),
             ]),
-            Some(*offset),
+            Some(offset),
             Some(written),
             Some(total_input),
             true,
@@ -113,8 +133,7 @@ pub fn merge_bins(
         p(&[("path", output_path.to_string())]),
     );
 
-    let mut file =
-        fs::File::create(output_path).map_err(|e| format!("create_failed:{e}"))?;
+    let mut file = fs::File::create(output_path).map_err(|e| format!("create_failed:{e}"))?;
     file.write_all(&out)
         .map_err(|e| format!("write_failed:{e}"))?;
     file.flush().map_err(|e| format!("flush_failed:{e}"))?;
@@ -129,4 +148,26 @@ pub fn merge_bins(
         ]),
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn segment_must_fit_both_address_and_total_budget() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let bytes = fs::read(path).unwrap();
+        let remaining = MAX_MERGE_BYTES - bytes.len() as u64;
+        assert_eq!(
+            read_segment(path, remaining as u32, remaining).unwrap(),
+            bytes
+        );
+        for (offset, total) in [(remaining as u32 + 1, 0), (0, remaining + 1), (u32::MAX, 0)] {
+            assert_eq!(
+                read_segment(path, offset, total).unwrap_err(),
+                "merge_too_large"
+            );
+        }
+    }
 }

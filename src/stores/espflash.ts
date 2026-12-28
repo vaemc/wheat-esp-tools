@@ -27,7 +27,6 @@ export const useEspflashStore = defineStore("espflash", {
     phase: "" as string,
     percent: 0,
     message: "",
-    _bound: false,
   }),
 
   getters: {
@@ -36,12 +35,8 @@ export const useEspflashStore = defineStore("espflash", {
 
   actions: {
     async bind() {
-      if (this._bound) {
-        return;
-      }
-      this._bound = true;
       await ensureEspflashListeners();
-      onEspflashProgress((payload) => this.applyProgress(payload));
+      onEspflashProgress(this.applyProgress);
     },
 
     applyProgress(payload: EspflashProgressPayload) {

@@ -95,13 +95,11 @@ export function parseSizeParam(value: string): number {
   if (!v) {
     return 0;
   }
-  if (v.endsWith("k")) {
-    return parseInt(v.slice(0, -1), v.startsWith("0x") ? 16 : 10) * 1024;
-  }
-  if (v.endsWith("m")) {
-    return parseInt(v.slice(0, -1), v.startsWith("0x") ? 16 : 10) * 1024 * 1024;
-  }
-  return parseInt(v, v.startsWith("0x") ? 16 : 10);
+  const match = /^(0x[0-9a-f]+|[0-9]+)([km]b?)?$/.exec(v);
+  if (!match) return NaN;
+  const unit = match[2]?.[0];
+  const bytes = Number(match[1]) * (unit === "m" ? 1024 ** 2 : unit === "k" ? 1024 : 1);
+  return bytes <= 0xffffffff ? bytes : NaN;
 }
 
 /** 界面展示用（可读性更好的 K/M 简写） */

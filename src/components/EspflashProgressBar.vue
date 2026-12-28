@@ -33,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useEspflashStore } from "@/stores/espflash";
 import { cancelEspflash } from "@/utils/espflash";
@@ -41,10 +41,6 @@ import { cancelEspflash } from "@/utils/espflash";
 const { t } = useI18n();
 const store = useEspflashStore();
 const stopping = ref(false);
-
-onMounted(() => {
-  void store.bind();
-});
 
 // 新任务开始时重置停止状态
 watch(

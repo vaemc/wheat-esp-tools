@@ -548,14 +548,6 @@ const culpritFn = computed(() => {
   return formatPc(report.value?.registers?.pc ?? 0);
 });
 
-const culpritLabel = computed(() => {
-  const loc = crashedPcSource.value[0] ? formatSourceLoc(crashedPcSource.value[0]) : "";
-  if (loc) {
-    return `${culpritFn.value}  ${loc}`;
-  }
-  return culpritFn.value;
-});
-
 const taskRows = computed(() =>
   (report.value?.tasks ?? []).map((task) => ({
     ...task,
