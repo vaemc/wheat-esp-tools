@@ -19,7 +19,7 @@ use connect::{
 };
 use progress::{fmt_bytes, OpsSink, ProgressEmitter};
 use std::fs;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::WebviewWindow;
@@ -144,22 +144,53 @@ fn log_chip_info(emitter: &ProgressEmitter, flasher: &Flasher) {
 }
 
 fn extract_psram(features: &[String]) -> String {
-    for f in features {
-        let upper = f.to_ascii_uppercase();
-        if let Some(idx) = upper.find("PSRAM") {
-            let rest = f[idx..].trim();
-            let re_like = rest
-                .split_whitespace()
-                .skip_while(|w| !w.to_ascii_uppercase().contains("PSRAM"))
-                .take(2)
-                .collect::<Vec<_>>()
-                .join(" ");
-            if re_like.to_ascii_uppercase().contains("PSRAM") {
-                return re_like.replace(' ', "");
+    features
+        .iter()
+        .find_map(|feature| {
+            if feature == "Embedded PSRAM" {
+                return Some("Embedded".into());
             }
-        }
+            let size = feature.strip_prefix("Embedded PSRAM ")?.split_whitespace().next()?;
+            let mb = size.strip_suffix("MB")?.parse::<u32>().ok()?;
+            (mb > 0).then(|| format!("{mb}MB"))
+        })
+        .unwrap_or_default()
+}
+
+fn read_image(path: &str, limit: u64, too_large: &str) -> Result<Vec<u8>, String> {
+    let read_error = |e| format!("read_file_failed:{path}:{e}");
+    let file = fs::File::open(path).map_err(read_error)?;
+    if file.metadata().map_err(read_error)?.len() > limit {
+        return Err(too_large.into());
     }
-    String::new()
+    // Read at most one extra byte in case the file grew since the metadata check.
+    let mut data = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(read_error)?;
+    if data.len() as u64 > limit {
+        return Err(too_large.into());
+    }
+    if data.is_empty() {
+        return Err(format!("empty_file:{path}"));
+    }
+    Ok(data)
+}
+
+fn load_segment(item: &FlashItem, mode: u8) -> Result<Segment, String> {
+    let addr = parse_u32(&item.offset)?;
+    let (limit, error) = match item.partition_size {
+        // The writer pads to a multiple of four. A partial word cannot fit.
+        Some(size) => (u64::from(size & !3), "partition_too_small"),
+        None => ((1u64 << 32) - u64::from(addr), "offset_oob"),
+    };
+    let mut data = read_image(&item.path, limit, error)?;
+    // Raw partition data can also start with 0xE9, e.g. OTA sequence 233.
+    if item.partition_size.is_none() {
+        patch_flash_mode(&mut data, mode);
+    }
+    data.resize(data.len().next_multiple_of(4), 0xff);
+    Ok(Segment { addr, data })
 }
 
 /// The end is exclusive. Keep it wide so a wrapping u32 cannot pass the capacity check.
@@ -205,41 +236,33 @@ pub async fn espflash_write_flash(
             }
 
             let flash_mode = parse_flash_mode(&args.flash_mode)?;
+            let (cancel, _cancel_guard) = register_cancel(&args.job_id);
             let mut segments: Vec<Segment> = Vec::with_capacity(args.items.len());
             let mut total_bytes: u64 = 0;
 
             for item in &args.items {
-                let offset = parse_u32(&item.offset)?;
-                let mut data = fs::read(&item.path)
-                    .map_err(|e| format!("read_file_failed:{}:{e}", item.path))?;
-                if data.is_empty() {
-                    return Err(format!("empty_file:{}", item.path));
+                if cancel.is_cancelled() {
+                    return Err("cancelled".into());
                 }
-                patch_flash_mode(&mut data, flash_mode);
-                // 与 esptool 对齐：长度补齐到 4 字节
-                let rem = data.len() % 4;
-                if rem != 0 {
-                    data.extend(std::iter::repeat_n(0xFFu8, 4 - rem));
-                }
+                let segment = load_segment(item, flash_mode)?;
                 emitter.log_key(
                     "segmentInfo",
                     p(&[
-                        ("addr", hex_addr(offset)),
+                        ("addr", hex_addr(segment.addr)),
                         ("path", item.path.clone()),
-                        ("bytes", fmt_bytes(data.len() as u64)),
+                        ("bytes", fmt_bytes(segment.data.len() as u64)),
                     ]),
                 );
-                total_bytes += data.len() as u64;
-                segments.push(Segment { addr: offset, data });
+                total_bytes += segment.data.len() as u64;
+                segments.push(segment);
             }
+            validate_segments(&segments, None)?;
 
             let before = parse_before(&args.before);
             let after = parse_after(&args.after);
 
             let write_base = if args.erase_all { 35.0 } else { 15.0 };
             let write_span = if args.erase_all { 60.0 } else { 80.0 };
-
-            let (cancel, _cancel_guard) = register_cancel(&args.job_id);
 
             // 大固件 + USB-Serial-JTAG 时 FLASH_DEFL_DATA 易超时：波特率阶梯降速整段重试
             let baud_list = write_baud_candidates(args.baud);
@@ -672,6 +695,37 @@ pub async fn espflash_merge_bin(
 #[cfg(test)]
 mod range_tests {
     use super::*;
+
+    pub(super) fn temp_image(label: &str) -> PathBuf {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("wheat-{label}-{}-{stamp}.bin", std::process::id()))
+    }
+
+    #[test]
+    fn partition_writes_preserve_raw_bytes_and_bound_the_padded_size() {
+        let path = temp_image("partition");
+        fs::File::create_new(&path).unwrap().write_all(&[0xe9, 0, 0, 0, 1]).unwrap();
+        let mut item: FlashItem = serde_json::from_value(serde_json::json!({
+            "path": path, "offset": "0x9000", "partitionSize": 8
+        })).unwrap();
+        let data = load_segment(&item, 2).unwrap().data;
+        assert_eq!(data, [0xe9, 0, 0, 0, 1, 0xff, 0xff, 0xff]);
+        item.partition_size = Some(7);
+        assert_eq!(load_segment(&item, 2).err().unwrap(), "partition_too_small");
+        item.partition_size = None;
+        assert_eq!(load_segment(&item, 2).unwrap().data[2], 2);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn psram_labels_require_positive_detection() {
+        assert_eq!(extract_psram(&["No Embedded PSRAM".into(), "Unknown Embedded PSRAM".into()]), "");
+        assert_eq!(extract_psram(&["Embedded PSRAM 8MB (AP)".into()]), "8MB");
+        assert_eq!(extract_psram(&["Embedded PSRAM".into()]), "Embedded");
+    }
 
     fn segment(addr: u32) -> Segment {
         Segment { addr, data: vec![0xff; 8] }

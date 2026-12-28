@@ -1,0 +1,6 @@
+{
+  "identifier": "quick-flash",
+  "description": "Allow Quick Flash to finish closing after its close-request handler cancels any active write.",
+  "windows": ["quick-flash"],
+  "permissions": ["core:window:allow-destroy"]
+}

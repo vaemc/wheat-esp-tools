@@ -260,6 +260,8 @@ async function onLoad() {
 }
 
 function onEraseOtadata() {
+  const target = otadataPart.value;
+  if (!target) return;
   Modal.confirm({
     title: t("ota.confirmEraseOtadataTitle"),
     content: t("ota.confirmEraseOtadataBody"),
@@ -268,7 +270,7 @@ function onEraseOtadata() {
     cancelText: t("ota.confirmCancel"),
     async onOk() {
       try {
-        await eraseOtadata();
+        await eraseOtadata(target);
         message.success(t("ota.eraseOtadataSuccess"));
       } catch (e) {
         handleError(e, "ota.opFailed");
@@ -295,7 +297,7 @@ function onSwitch() {
     cancelText: t("ota.confirmCancel"),
     async onOk() {
       try {
-        await switchToSelected();
+        await switchToSelected(p);
         message.success(t("ota.switchSuccess"));
       } catch (e) {
         handleError(e, "ota.opFailed");
@@ -343,7 +345,7 @@ async function onWrite() {
     cancelText: t("ota.confirmCancel"),
     async onOk() {
       try {
-        await writeOtaPartition(firmwarePath);
+        await writeOtaPartition(firmwarePath, p);
         message.success(t("ota.writeSuccess", { path: firmwarePath }));
       } catch (e) {
         handleError(e, "ota.opFailed");
@@ -371,7 +373,7 @@ function onEraseApp() {
     cancelText: t("ota.confirmCancel"),
     async onOk() {
       try {
-        await eraseOtaPartition();
+        await eraseOtaPartition(p);
         message.success(t("ota.eraseAppSuccess"));
       } catch (e) {
         handleError(e, "ota.opFailed");

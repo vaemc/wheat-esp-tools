@@ -28,7 +28,7 @@ export function buildPartitionTableFromFlash(
     subtype: partitionSubtypeLabel(p.type, p.subtype),
     offset: formatPartitionAddress(p.offset, false),
     size: formatPartitionAddress(p.size, true),
-    flags: "",
+    flags: p.flags ?? "",
   }));
 
   const rows: PartitionRow[] = fields.map((f, i) => ({

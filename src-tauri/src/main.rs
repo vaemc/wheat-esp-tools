@@ -417,6 +417,12 @@ async fn start_ble_advertisement_scan(window: WebviewWindow) -> Result<(), Strin
         return Err("BLE 扫描已在进行中".into());
     }
 
+    // Queue a stop requested while the adapter is still initializing.
+    let (stop_tx, mut stop_rx) = tokio::sync::mpsc::channel::<()>(1);
+    let listen = window.listen("stop_ble_advertisement_scan", move |_event| {
+        let _ = stop_tx.try_send(());
+    });
+    let cleanup_window = window.clone();
     let start_result: Result<(), String> = async {
         let manager = Manager::new()
             .await
@@ -430,11 +436,6 @@ async fn start_ble_advertisement_scan(window: WebviewWindow) -> Result<(), Strin
             .start_scan(ScanFilter::default())
             .await
             .map_err(|e| format!("启动 BLE 扫描失败: {e}"))?;
-
-        let (stop_tx, mut stop_rx) = tokio::sync::mpsc::channel::<()>(1);
-        let listen = window.listen("stop_ble_advertisement_scan", move |_event| {
-            let _ = stop_tx.try_send(());
-        });
 
         tauri::async_runtime::spawn(async move {
             let _flag_guard = BleScanFlagGuard; // panic/提前 return 也清门闩
@@ -471,6 +472,7 @@ async fn start_ble_advertisement_scan(window: WebviewWindow) -> Result<(), Strin
     .await;
 
     if start_result.is_err() {
+        cleanup_window.unlisten(listen);
         BLE_SCANNING.store(false, Ordering::SeqCst);
     }
     start_result
@@ -884,7 +886,6 @@ fn main() {
             espflash_ops::espflash_merge_bin,
             espflash_ops::espflash_cancel,
             quick_flash::quick_flash_get_bin,
-            quick_flash::quick_flash_close,
             quick_flash::shell_take_pending_import,
         ])
         .setup(move |app| {

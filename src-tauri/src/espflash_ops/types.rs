@@ -8,6 +8,8 @@ pub struct FlashItem {
     pub offset: String,
     /// 本地 bin 绝对路径
     pub path: String,
+    /// 分区写入必须限制长度并保留原始数据；普通烧录与合并不传。
+    pub partition_size: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

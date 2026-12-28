@@ -437,7 +437,7 @@ async function onWriteBack() {
     onOk: async () => {
       writing.value = true;
       try {
-        const result = await writeBackToDevice();
+        const result = await writeBackToDevice(target);
         message.success(
           t("nvs.writeBackSuccess", {
             count: result.summary.entries,

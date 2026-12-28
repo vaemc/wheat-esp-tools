@@ -260,14 +260,6 @@ pub fn quick_flash_get_bin() -> Option<String> {
     current_bin()
 }
 
-#[tauri::command]
-pub fn quick_flash_close(app: AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        window.close().map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 /// 打开（或复用）悬浮烧录窗；按需保持主窗口隐藏。
 pub fn open_window(app: &AppHandle, path: String) -> Result<(), String> {
     set_bin(path.clone());

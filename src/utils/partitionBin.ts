@@ -12,6 +12,7 @@ export interface FlashPartition {
   subtype: number;
   offset: number;
   size: number;
+  flags?: string;
 }
 
 function readU32LE(data: Uint8Array, offset: number): number {
@@ -29,12 +30,9 @@ export function parsePartitionTableBinary(buffer: Uint8Array): FlashPartition[] 
 
   for (let i = 0; i + PARTITION_ENTRY_SIZE <= buffer.length; i += PARTITION_ENTRY_SIZE) {
     const magic = buffer[i] | (buffer[i + 1] << 8);
-    if (magic !== PARTITION_MAGIC) {
-      if (magic === 0xffff || buffer[i] === 0xff) {
-        break;
-      }
-      continue;
-    }
+    // The checksum record and erased space both terminate the entry list.
+    if (magic === 0xffff || magic === 0xebeb) break;
+    if (magic !== PARTITION_MAGIC) throw new Error("INVALID_PARTITION_TABLE");
 
     const type = buffer[i + 2];
     const subtype = buffer[i + 3];
@@ -46,42 +44,40 @@ export function parsePartitionTableBinary(buffer: Uint8Array): FlashPartition[] 
       .decode(nameEnd >= 0 ? nameBytes.slice(0, nameEnd) : nameBytes)
       .trim();
 
-    if (size === 0 && type === 0xff) {
-      break;
+    const end = offset + size;
+    if (!size || end > 0x100000000 ||
+        partitions.some(p => offset < p.offset + p.size && p.offset < end)) {
+      throw new Error("INVALID_PARTITION_TABLE");
     }
 
-    partitions.push({ name, type, subtype, offset, size });
+    const bits = readU32LE(buffer, i + 28);
+    const flags = ["encrypted", "readonly"].filter((_, bit) => bits & (1 << bit)).join(":");
+    partitions.push({ name, type, subtype, offset, size, flags });
   }
 
   return partitions;
 }
 
-/** 查找 NVS 分区：优先名称 nvs，否则 data/nvs 子类型 */
+/** Labels are user-defined. Only use them to disambiguate matching data partitions. */
+export function findDataPartition(
+  partitions: FlashPartition[],
+  subtype: number,
+  names: string[]
+): FlashPartition | null {
+  const matches = partitions.filter(p => p.type === DATA_TYPE && p.subtype === subtype);
+  return matches.find(p => names.includes(p.name.toLowerCase())) ?? matches[0] ?? null;
+}
+
 export function findNvsPartition(
   partitions: FlashPartition[]
 ): FlashPartition | null {
-  const byName = partitions.find((p) => p.name.toLowerCase() === "nvs");
-  if (byName) {
-    return byName;
-  }
-  return (
-    partitions.find((p) => p.type === DATA_TYPE && p.subtype === NVS_SUBTYPE) ??
-    null
-  );
+  return findDataPartition(partitions, NVS_SUBTYPE, ["nvs"]);
 }
 
-/** 查找 coredump 分区：优先名称 coredump，否则 data/coredump 子类型 */
 export function findCoredumpPartition(
   partitions: FlashPartition[]
 ): FlashPartition | null {
-  const byName = partitions.find((p) => p.name.toLowerCase() === "coredump");
-  if (byName) {
-    return byName;
-  }
-  return (
-    partitions.find((p) => p.type === DATA_TYPE && p.subtype === COREDUMP_SUBTYPE) ??
-    null
-  );
+  return findDataPartition(partitions, COREDUMP_SUBTYPE, ["coredump"]);
 }
 
 /** 格式化为 esptool 参数（v5+ 要求整数/0x 十六进制，不支持 32K 简写） */

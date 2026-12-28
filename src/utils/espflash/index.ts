@@ -12,6 +12,8 @@ import { useEspflashStore } from "@/stores/espflash";
 export interface FlashItem {
   offset: string;
   path: string;
+  /** Raw partition writes must preserve the image header and fit the target. */
+  partitionSize?: number;
 }
 
 export interface WriteFlashOptions {

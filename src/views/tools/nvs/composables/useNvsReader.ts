@@ -17,7 +17,7 @@ import {
   type NvsRebuildSummary,
 } from "@/utils/nvs";
 import { joinTempWorkDir } from "@/utils/tempWorkDir";
-import { usePortStore } from "@/stores/port";
+import { usePartitionSource } from "@/composables/usePartitionSource";
 import { usePartitionTableStore } from "@/stores/partitionTable";
 import { storeToRefs } from "pinia";
 
@@ -65,6 +65,11 @@ export function useNvsReader() {
   const { tableOffset } = storeToRefs(usePartitionTableStore());
   const baudRate = ref("460800");
   const detectedInfo = ref("");
+  const capture = usePartitionSource(() => {
+    // Keep unsaved edits available for export, but detach them from the old board.
+    deviceTarget.value = null;
+    detectedInfo.value = "";
+  });
 
   const sourceIsDevice = computed(() => deviceTarget.value !== null && !!nvsBinPath.value);
 
@@ -176,20 +181,12 @@ export function useNvsReader() {
     }
   }
 
-  async function parseFile(path: string, target: NvsDeviceTarget | null) {
-    const parsed = await parseNvsPartition(path);
-    applyParsed(parsed, path, target);
-  }
-
   /** 探测 NVS 分区后读取并解析；偏移/大小完全来自分区表 */
   async function readFromDevice() {
     if (loading.value) {
       return;
     }
-    const port = usePortStore().selectedPort;
-    if (!port) {
-      throw new Error("NO_PORT");
-    }
+    const { port, check } = capture();
 
     loading.value = true;
     resetSession();
@@ -197,7 +194,7 @@ export function useNvsReader() {
     try {
       const target = await locateNvsOnDevice(port);
       const savePath = await nvsTempPath(`nvs-${nowMs()}.bin`);
-
+      check();
       await readFlash(
         port,
         baudRate.value,
@@ -207,7 +204,9 @@ export function useNvsReader() {
         // 分区表读取已用 no-reset 留在下载模式；最后一次再硬复位跑用户程序
         { before: "no-reset", after: "hard-reset" }
       );
-      await parseFile(savePath, target);
+      const parsed = await parseNvsPartition(savePath);
+      check();
+      applyParsed(parsed, savePath, target);
     } catch (err) {
       // 半截失败时不允许残留可写回状态（例如已探测到分区但 flash 读失败）
       resetSession();
@@ -232,7 +231,7 @@ export function useNvsReader() {
     loading.value = true;
     try {
       // 本地文件没有设备偏移，禁止写回
-      await parseFile(selected, null);
+      applyParsed(await parseNvsPartition(selected), selected, null);
     } catch (err) {
       resetSession();
       throw err;
@@ -287,7 +286,7 @@ export function useNvsReader() {
   }
 
   /**
-   * 把当前编辑视图固化为新的基准（写回成功后无法/无需再 parseFile 时使用）：
+   * 把当前编辑视图固化为新的基准（写回成功但无法重新解析时使用）：
    * - 已删除的行真正剔除
    * - 其余行清零 isNew / isDeleted，重设 originalIndex
    * - originalRows 同步更新，pendingEditCount 归零
@@ -332,7 +331,7 @@ export function useNvsReader() {
   }
 
   /** 重建 NVS 二进制并烧录回设备探测到的 NVS 偏移 */
-  async function writeBackToDevice(): Promise<{
+  async function writeBackToDevice(expected = deviceTarget.value): Promise<{
     summary: NvsRebuildSummary;
     offset: string;
     size: string;
@@ -342,18 +341,16 @@ export function useNvsReader() {
     if (loading.value) {
       throw new Error("BUSY");
     }
-    const port = usePortStore().selectedPort;
-    if (!port) {
-      throw new Error("NO_PORT");
-    }
+    const { port, check } = capture();
     const target = deviceTarget.value;
-    if (!target || !nvsBinPath.value) {
+    if (!target || target !== expected || !nvsBinPath.value) {
       throw new Error("NOT_FROM_DEVICE");
     }
 
     loading.value = true;
     try {
       const summary = await rebuildToFile();
+      check();
 
       // 防御：重建产物长度必须与探测到的分区大小一致，否则禁止烧录
       if (summary.written_size !== target.size) {
@@ -364,14 +361,15 @@ export function useNvsReader() {
       await writeFlash(
         port,
         baudRate.value,
-        [{ offset: offsetHex, path: summary.save_path }],
+        [{ offset: offsetHex, path: summary.save_path, partitionSize: target.size }],
         { eraseAll: false }
       );
 
       // 写回成功后刷新基准（非关键；失败不推翻写回结果）
       let refreshError: unknown;
       try {
-        await parseFile(summary.save_path, target);
+        const parsed = await parseNvsPartition(summary.save_path);
+        applyParsed(parsed, summary.save_path, deviceTarget.value);
       } catch (err) {
         refreshError = err;
         commitCurrentAsBaseline(summary.save_path);

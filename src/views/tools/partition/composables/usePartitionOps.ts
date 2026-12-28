@@ -1,7 +1,8 @@
 import { eraseRegion, readFlash, writeFlash } from "@/utils/espflash";
-import { ref } from "vue";
+import { ref, type Ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openFileInExplorer, getFileInfo } from "@/utils/common";
+import { openFileInExplorer } from "@/utils/common";
+import { partitionImage } from "@/utils/partitionImage";
 import { nowMs } from "@/utils/datetime";
 import {
   formatHexDisplay,
@@ -11,23 +12,22 @@ import {
 import { joinTempWorkDir } from "@/utils/tempWorkDir";
 import { usePortStore } from "@/stores/port";
 
-function requirePort(): string {
-  const port = usePortStore().selectedPort;
-  if (!port) {
-    throw new Error("NO_PORT");
-  }
-  return port;
-}
-
 function safeFileStem(name: string): string {
   const stem = name.trim().replace(/[^\w.-]+/g, "_") || "part";
   return stem.slice(0, 48);
 }
 
 /** 设备分区：按条读取 / 擦除 / 写入 */
-export function usePartitionOps() {
+export function usePartitionOps(partitions: Ref<FlashPartition[]>) {
   const busy = ref(false);
   const busyKey = ref("");
+
+  function requirePort(partition: FlashPartition) {
+    const port = usePortStore().selectedPort;
+    if (!port) throw new Error("NO_PORT");
+    if (!partitions.value.includes(partition)) throw new Error("STALE_PARTITION");
+    return port;
+  }
 
   function partitionKey(p: FlashPartition): string {
     return `${p.name}@${p.offset}`;
@@ -44,7 +44,7 @@ export function usePartitionOps() {
     if (busy.value) {
       throw new Error("BUSY");
     }
-    const port = requirePort();
+    const port = requirePort(partition);
     const key = partitionKey(partition);
     busy.value = true;
     busyKey.value = key;
@@ -75,7 +75,7 @@ export function usePartitionOps() {
     if (busy.value) {
       throw new Error("BUSY");
     }
-    const port = requirePort();
+    const port = requirePort(partition);
     const key = partitionKey(partition);
     busy.value = true;
     busyKey.value = key;
@@ -111,21 +111,14 @@ export function usePartitionOps() {
     if (busy.value) {
       throw new Error("BUSY");
     }
-    const port = requirePort();
-    const info = await getFileInfo(inputPath);
-    if (info.len > partition.size) {
-      throw new Error("FILE_TOO_LARGE");
-    }
+    const port = requirePort(partition);
     const key = partitionKey(partition);
     busy.value = true;
     busyKey.value = key;
     try {
-      await writeFlash(
-        port,
-        portBaud,
-        [{ offset: formatHexForEsptool(partition.offset), path: inputPath }],
-        { after: "hard-reset" }
-      );
+      const item = await partitionImage(partition, inputPath);
+      requirePort(partition);
+      await writeFlash(port, portBaud, [item]);
     } finally {
       busy.value = false;
       busyKey.value = "";

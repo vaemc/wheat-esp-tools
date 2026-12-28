@@ -147,7 +147,7 @@ const {
   erasePartition,
   writePartition,
   pickBinaryFile,
-} = usePartitionOps();
+} = usePartitionOps(partitions);
 
 const activeOp = ref<"read" | "write" | "erase" | "">("");
 

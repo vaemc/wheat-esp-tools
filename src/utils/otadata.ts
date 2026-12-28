@@ -1,11 +1,10 @@
 /**
  * ESP-IDF otadata 解析 / 切换（对齐 components/app_update/otatool.py）
  */
-import type { FlashPartition } from "@/utils/partitionBin";
+import { findDataPartition, type FlashPartition } from "@/utils/partitionBin";
 
 const SPI_FLASH_SEC_SIZE = 0x2000;
 const APP_TYPE = 0x00;
-const DATA_TYPE = 0x01;
 const OTADATA_SUBTYPE = 0x00;
 const MIN_OTA_SUBTYPE = 0x10;
 const NUM_OTA_SUBTYPES = 16;
@@ -70,24 +69,13 @@ function otaSeqCrc(seq: number): number {
 
 function isOtadataCopyValid(seq: number, crc: number): boolean {
   const s = seq >>> 0;
-  return s < 0xffffffff && crc === otaSeqCrc(s);
+  return s > 0 && s < 0xffffffff && crc === otaSeqCrc(s);
 }
 
 export function findOtadataPartition(
   partitions: FlashPartition[]
 ): FlashPartition | null {
-  const byName = partitions.find((p) => {
-    const n = p.name.toLowerCase();
-    return n === "otadata" || n === "ota_data";
-  });
-  if (byName) {
-    return byName;
-  }
-  return (
-    partitions.find(
-      (p) => p.type === DATA_TYPE && p.subtype === OTADATA_SUBTYPE
-    ) ?? null
-  );
+  return findDataPartition(partitions, OTADATA_SUBTYPE, ["otadata", "ota_data"]);
 }
 
 /** 连续的 ota_0..ota_N（遇缺即停） */
@@ -179,16 +167,15 @@ export function buildSwitchedOtadata(
   }
 
   const otaPartitionsNum = otaPartitions.length;
-  const targetSeq = (targetPartition.subtype & 0x0f) + 1;
+  const targetSeq = otaSlotOf(targetPartition) + 1;
+  if (targetSeq < 1 || targetSeq > otaPartitionsNum) throw new Error("NO_TARGET");
 
   let otaSeqNext = targetSeq;
   if (computeBase === 0 || computeBase === 1) {
     const baseSeq = info.copies[computeBase].seq >>> 0;
-    let i = 0;
-    while (baseSeq > (targetSeq % otaPartitionsNum) + i * otaPartitionsNum) {
-      i += 1;
-    }
-    otaSeqNext = (targetSeq % otaPartitionsNum) + i * otaPartitionsNum;
+    // Jump directly to the target slot, even if the device has a very large sequence.
+    otaSeqNext += Math.ceil((baseSeq - targetSeq) / otaPartitionsNum) * otaPartitionsNum;
+    if (otaSeqNext >= 0xffffffff) throw new Error("OTA_SEQUENCE_EXHAUSTED");
   }
 
   const seqBytes = packU32LE(otaSeqNext);

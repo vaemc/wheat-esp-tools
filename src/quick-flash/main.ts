@@ -213,14 +213,12 @@ async function startFlash(portName: string) {
 
 async function closeWindow() {
   cancelAutoClose();
-  if (busy && jobId) {
-    try {
-      await invoke("espflash_cancel", { jobId });
-    } catch {
-      /* ignore */
-    }
+  try {
+    await getCurrentWindow().close();
+  } catch (error) {
+    setStatus(t("quickBin.closeFailed"), "error");
+    appendLog(String(error), "error");
   }
-  await getCurrentWindow().close();
 }
 
 function applyBinPath(path: string | null) {
@@ -294,12 +292,15 @@ async function boot() {
   });
   await listen<LogPayload>("espflash_log", (event) => {
     const payload = event.payload;
-    if (!jobId || payload.jobId !== jobId) {
+    // startFlash logs completion once the write command resolves.
+    if (!jobId || payload.jobId !== jobId || payload.messageKey === "writeDone") {
       return;
     }
     appendLog(formatEspflashMessage(payload.messageKey, payload.params ?? {}));
   });
 
+  // Title bar, Escape and the success timer all pass through this handler.
+  // Tauri calls destroy() after it returns, using the quick-flash capability.
   await getCurrentWindow().onCloseRequested(async () => {
     cancelAutoClose();
     if (busy && jobId) {

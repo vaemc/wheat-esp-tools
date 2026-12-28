@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use super::connect::parse_u32;
@@ -13,23 +13,7 @@ fn read_segment(path: &str, offset: u32, total: u64) -> Result<Vec<u8>, String> 
     let limit = MAX_MERGE_BYTES
         .checked_sub(total.max(u64::from(offset)))
         .ok_or("merge_too_large")?;
-    let read_error = |e| format!("read_file_failed:{path}:{e}");
-    let file = fs::File::open(path).map_err(read_error)?;
-    if file.metadata().map_err(read_error)?.len() > limit {
-        return Err("merge_too_large".into());
-    }
-    // 文件在检查后仍可能增长，多读一个字节检测超限。
-    let mut data = Vec::new();
-    file.take(limit + 1)
-        .read_to_end(&mut data)
-        .map_err(read_error)?;
-    if data.len() as u64 > limit {
-        return Err("merge_too_large".into());
-    }
-    if data.is_empty() {
-        return Err(format!("empty_file:{path}"));
-    }
-    Ok(data)
+    super::read_image(path, limit, "merge_too_large")
 }
 
 /// 按地址合并多个 bin（0xFF 填充空隙），对齐 esptool `merge-bin` 的常见用法。
@@ -133,10 +117,7 @@ pub fn merge_bins(
         p(&[("path", output_path.to_string())]),
     );
 
-    let mut file = fs::File::create(output_path).map_err(|e| format!("create_failed:{e}"))?;
-    file.write_all(&out)
-        .map_err(|e| format!("write_failed:{e}"))?;
-    file.flush().map_err(|e| format!("flush_failed:{e}"))?;
+    write_new_image(output_path, &out)?;
 
     emitter.phase_params(
         "done",
@@ -150,9 +131,35 @@ pub fn merge_bins(
     Ok(())
 }
 
+fn write_new_image(path: &str, data: &[u8]) -> Result<(), String> {
+    let mut file = fs::File::create_new(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("merge_exists:{path}")
+        } else {
+            format!("create_failed:{e}")
+        }
+    })?;
+    if let Err(error) = file.write_all(data).and_then(|_| file.flush()) {
+        drop(file);
+        let _ = fs::remove_file(path);
+        return Err(format!("write_failed:{error}"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merge_does_not_overwrite_an_existing_image() {
+        let name = super::super::range_tests::temp_image("merge");
+        let path = name.to_str().unwrap();
+        write_new_image(path, b"original").unwrap();
+        assert!(write_new_image(path, b"replacement").unwrap_err().starts_with("merge_exists:"));
+        assert_eq!(fs::read(path).unwrap(), b"original");
+        fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn segment_must_fit_both_address_and_total_budget() {
