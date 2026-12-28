@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { readTextFile, readDir, remove } from "@tauri-apps/plugin-fs";
-import { FileInfo, Firmware } from "@/model/model";
+import type { FileInfo, Firmware } from "@/model/model";
 import type { SerialPortDetail } from "@/types/serial";
 import { CONFIG_FILENAMES } from "@/utils/path";
 
@@ -15,7 +15,7 @@ interface RustFileInfo {
 
 interface FlashImageEntry {
   path?: string;
-  offset?: string;
+  offset?: string | number;
 }
 
 export async function getSerialPortList() {
@@ -31,18 +31,35 @@ export async function getFirmwareList(dir: string) {
   return Promise.all(entries.filter((entry) => entry.isFile).map((entry) => join(dir, entry.name)));
 }
 
-export async function getIDFArgsConfig(path: string) {
-  let config: Record<string, unknown>;
+async function readFlashConfig(path: string, name: string): Promise<Record<string, unknown>> {
   try {
-    config = JSON.parse(await readTextFile(path)) as Record<string, unknown>;
+    const config = JSON.parse((await readTextFile(path)).replace(/^\uFEFF/, ""));
+    if (!config || typeof config !== "object" || Array.isArray(config)) {
+      throw new Error("配置根节点必须是对象");
+    }
+    return config;
   } catch (e) {
-    throw new Error(`无法解析 flasher_args.json: ${e}`);
+    throw new Error(`无法解析 ${name}: ${e}`);
   }
+}
+
+async function imagePath(folder: string, file: string) {
+  if (typeof file !== "string" || !file.trim()) throw new Error("无效的固件路径");
+  const normalized = file.replace(/\\/g, "/");
+  if (/^[a-zA-Z]:\//.test(normalized) || normalized.startsWith("/")) return file;
+  return join(folder, ...normalized.split("/").filter(Boolean));
+}
+
+export async function getIDFArgsConfig(path: string) {
+  const config = await readFlashConfig(path, CONFIG_FILENAMES.idf);
 
   const app = config.app as { file?: string } | undefined;
   const extra = config.extra_esptool_args as { chip?: string } | undefined;
   const flashFiles = config.flash_files as Record<string, string> | undefined;
-  if (!app?.file || !extra?.chip || !flashFiles) {
+  if (typeof app?.file !== "string" || !app.file.trim() ||
+      typeof extra?.chip !== "string" || !extra.chip.trim() ||
+      !flashFiles || typeof flashFiles !== "object" || Array.isArray(flashFiles) ||
+      !Object.keys(flashFiles).length) {
     throw new Error("flasher_args.json 缺少 app / extra_esptool_args / flash_files");
   }
 
@@ -54,10 +71,9 @@ export async function getIDFArgsConfig(path: string) {
   };
 
   for (const item of Object.keys(flashFiles)) {
-    const relative = String(flashFiles[item]).replace(/\\/g, "/");
     list.flashFiles.push({
       check: true,
-      path: await join(folderPath, ...relative.split("/").filter(Boolean)),
+      path: await imagePath(folderPath, flashFiles[item]),
       address: item,
     });
   }
@@ -66,18 +82,13 @@ export async function getIDFArgsConfig(path: string) {
 }
 
 export async function getPlatformIOArgsConfig(path: string) {
-  let config: Record<string, unknown>;
-  try {
-    config = JSON.parse(await readTextFile(path)) as Record<string, unknown>;
-  } catch (e) {
-    throw new Error(`无法解析 idedata.json: ${e}`);
-  }
+  const config = await readFlashConfig(path, CONFIG_FILENAMES.platformio);
 
   const extra = config.extra as {
-    application_offset?: string;
+    application_offset?: string | number;
     flash_images?: FlashImageEntry[];
   } | undefined;
-  if (!config.env_name || !extra?.application_offset) {
+  if (!config.env_name || extra?.application_offset == null || !String(extra.application_offset).trim()) {
     throw new Error("idedata.json 缺少 env_name / extra.application_offset");
   }
 
@@ -95,18 +106,14 @@ export async function getPlatformIOArgsConfig(path: string) {
   });
 
   const images = extra.flash_images ?? [];
+  if (!Array.isArray(images)) throw new Error("idedata.json 的 flash_images 必须是数组");
   for (const item of images) {
     if (!item?.path || item.offset == null) {
-      continue;
+      throw new Error("idedata.json 中的固件条目缺少路径或地址");
     }
-    const relative = String(item.path).replace(/\\/g, "/");
-    const absPath =
-      /^[a-zA-Z]:\//.test(relative) || relative.startsWith("/")
-        ? item.path
-        : await join(folderPath, ...relative.split("/").filter(Boolean));
     list.flashFiles.push({
       check: true,
-      path: absPath,
+      path: await imagePath(folderPath, item.path),
       address: String(item.offset),
     });
   }

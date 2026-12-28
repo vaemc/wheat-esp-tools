@@ -106,18 +106,28 @@ fn parse_uuid(raw: &str) -> Result<Uuid, String> {
     Err(format!("无法解析 UUID: {raw}"))
 }
 
-fn uuid_eq(a: Uuid, b: Uuid) -> bool {
-    a == b
-}
-
-fn addr_eq(a: &str, b: &str) -> bool {
+fn matches_device(address: &str, name: Option<&str>, addr: &str, local: &str) -> bool {
+    // Names are not unique. Only use a name for an explicitly name-only search.
+    if address.is_empty() {
+        return name.is_some_and(|n| !n.is_empty() && local.eq_ignore_ascii_case(n));
+    }
     let norm = |s: &str| {
         s.chars()
             .filter(|c| c.is_ascii_hexdigit())
             .flat_map(|c| c.to_lowercase())
             .collect::<String>()
     };
-    !a.is_empty() && norm(a) == norm(b)
+    let expected = norm(address);
+    !expected.is_empty() && expected == norm(addr)
+}
+
+#[test]
+fn a_duplicate_ble_name_cannot_override_an_explicit_address() {
+    let name = Some("ESP32");
+    let wanted = "AA:BB:CC:DD:EE:01";
+    assert!(!matches_device(wanted, name, "AA:BB:CC:DD:EE:02", "ESP32"));
+    assert!(matches_device(wanted, name, "aa-bb-cc-dd-ee-01", ""));
+    assert!(matches_device("", name, "AA:BB:CC:DD:EE:02", "esp32"));
 }
 
 async fn get_adapter(manager: &Manager) -> Result<Adapter, String> {
@@ -146,10 +156,13 @@ async fn find_peripheral(
     let mut found: Option<Peripheral> = None;
 
     while tokio::time::Instant::now() < deadline {
-        let peripherals = adapter
-            .peripherals()
-            .await
-            .map_err(|e| format!("枚举外设失败: {e}"))?;
+        let peripherals = match adapter.peripherals().await {
+            Ok(list) => list,
+            Err(e) => {
+                let _ = adapter.stop_scan().await;
+                return Err(format!("枚举外设失败: {e}"));
+            }
+        };
 
         for p in peripherals {
             let Ok(Some(props)) = p.properties().await else {
@@ -157,9 +170,7 @@ async fn find_peripheral(
             };
             let addr = props.address.to_string();
             let local = props.local_name.clone().unwrap_or_default();
-            if addr_eq(&addr, address)
-                || name_hint.is_some_and(|n| !n.is_empty() && local.eq_ignore_ascii_case(n))
-            {
+            if matches_device(address, name_hint, &addr, &local) {
                 found = Some(p);
                 break;
             }
@@ -206,7 +217,7 @@ fn build_service_tree(chars: &[Characteristic]) -> Vec<BleServiceDto> {
     services
 }
 
-async fn find_characteristic(
+fn find_characteristic(
     peripheral: &Peripheral,
     service_uuid: Uuid,
     char_uuid: Uuid,
@@ -214,7 +225,7 @@ async fn find_characteristic(
     let chars = peripheral.characteristics();
     chars
         .into_iter()
-        .find(|c| uuid_eq(c.service_uuid, service_uuid) && uuid_eq(c.uuid, char_uuid))
+        .find(|c| c.service_uuid == service_uuid && c.uuid == char_uuid)
         .ok_or_else(|| {
             format!(
                 "未找到特征 service={} char={}",
@@ -264,10 +275,10 @@ pub async fn ble_connect(
         .connect()
         .await
         .map_err(|e| format!("连接失败: {e}"))?;
-    peripheral
-        .discover_services()
-        .await
-        .map_err(|e| format!("发现服务失败: {e}"))?;
+    if let Err(e) = peripheral.discover_services().await {
+        let _ = peripheral.disconnect().await;
+        return Err(format!("发现服务失败: {e}"));
+    }
 
     let props = peripheral.properties().await.ok().flatten();
     let resolved_addr = props
@@ -368,11 +379,14 @@ pub async fn ble_read(
     let ch = parse_uuid(&char_uuid)?;
     let guard = state.inner.lock().await;
     let session = guard.as_ref().ok_or_else(|| "未连接 BLE 设备".to_string())?;
-    let characteristic = find_characteristic(&session.peripheral, svc, ch).await?;
-    session
-        .peripheral
-        .read(&characteristic)
+    let characteristic = find_characteristic(&session.peripheral, svc, ch)?;
+    if !characteristic.properties.contains(CharPropFlags::READ) {
+        return Err("该特征不支持读取".into());
+    }
+    // Bound how long an unresponsive peripheral can hold the session lock.
+    tokio::time::timeout(Duration::from_secs(15), session.peripheral.read(&characteristic))
         .await
+        .map_err(|_| "蓝牙读取超时，请检查连接")?
         .map_err(|e| format!("读取失败: {e}"))
 }
 
@@ -388,7 +402,7 @@ pub async fn ble_write(
     let ch = parse_uuid(&char_uuid)?;
     let guard = state.inner.lock().await;
     let session = guard.as_ref().ok_or_else(|| "未连接 BLE 设备".to_string())?;
-    let characteristic = find_characteristic(&session.peripheral, svc, ch).await?;
+    let characteristic = find_characteristic(&session.peripheral, svc, ch)?;
     let write_type = if without_response.unwrap_or(false) {
         WriteType::WithoutResponse
     } else if characteristic.properties.contains(CharPropFlags::WRITE) {
@@ -413,7 +427,7 @@ pub async fn ble_subscribe(
     let ch = parse_uuid(&char_uuid)?;
     let guard = state.inner.lock().await;
     let session = guard.as_ref().ok_or_else(|| "未连接 BLE 设备".to_string())?;
-    let characteristic = find_characteristic(&session.peripheral, svc, ch).await?;
+    let characteristic = find_characteristic(&session.peripheral, svc, ch)?;
     if !characteristic.properties.contains(CharPropFlags::NOTIFY)
         && !characteristic.properties.contains(CharPropFlags::INDICATE)
     {
@@ -436,7 +450,7 @@ pub async fn ble_unsubscribe(
     let ch = parse_uuid(&char_uuid)?;
     let guard = state.inner.lock().await;
     let session = guard.as_ref().ok_or_else(|| "未连接 BLE 设备".to_string())?;
-    let characteristic = find_characteristic(&session.peripheral, svc, ch).await?;
+    let characteristic = find_characteristic(&session.peripheral, svc, ch)?;
     session
         .peripheral
         .unsubscribe(&characteristic)

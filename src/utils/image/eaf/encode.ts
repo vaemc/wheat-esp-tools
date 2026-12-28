@@ -388,19 +388,22 @@ export async function encodeFramesToEaf(
   }
 
   const payloads: Uint8Array[] = [];
-  const exactCache = new Map<string, Uint8Array>();
+  const exactCache = new Map<string, number>();
   let lastUnique: ImageData | null = null;
   let lastPayload: Uint8Array | null = null;
 
   for (let i = 0; i < frames.length; i++) {
     const imageData = frames[i].imageData;
     const hash = imageDataHash(imageData);
-    let payload = exactCache.get(hash);
+    // Sampling can miss an entire colour channel. Verify pixels before reusing a frame.
+    const cached = exactCache.get(hash);
+    let payload = cached !== undefined && framesSimilar(imageData, frames[cached].imageData, 0)
+      ? payloads[cached]
+      : undefined;
 
     if (!payload && similarThreshold > 0 && lastUnique && lastPayload) {
       if (framesSimilar(imageData, lastUnique, similarThreshold)) {
         payload = lastPayload;
-        exactCache.set(hash, payload);
       }
     }
 
@@ -411,11 +414,11 @@ export async function encodeFramesToEaf(
         encodingMode,
         jpegQuality,
       });
-      exactCache.set(hash, payload);
       lastUnique = imageData;
       lastPayload = payload;
     }
 
+    exactCache.set(hash, i);
     payloads.push(payload);
     onProgress?.({
       stage: "encode",

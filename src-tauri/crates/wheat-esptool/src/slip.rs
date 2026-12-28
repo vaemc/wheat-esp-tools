@@ -14,6 +14,8 @@ const END: u8 = 0xC0;
 const ESC: u8 = 0xDB;
 const ESC_END: u8 = 0xDC;
 const ESC_ESC: u8 = 0xDD;
+// 8-byte header + u16 payload, worst-case escaping, delimiters and leading noise.
+const MAX_WIRE_BYTES: usize = 2 * (8 + u16::MAX as usize) + 2 + 1024;
 
 /// 将 payload 编码为一个完整 SLIP 帧。
 pub fn encode_frame(payload: &[u8]) -> Vec<u8> {
@@ -59,9 +61,16 @@ impl SlipDecoder {
         let mut frame: Vec<u8> = Vec::new();
         let mut started = false;
         let mut in_escape = false;
+        let mut remaining = MAX_WIRE_BYTES;
 
         loop {
             while self.pos < self.buf.len() {
+                // Continuous noise or a missing END never triggers a serial idle timeout.
+                if remaining == 0 {
+                    self.clear();
+                    return Err(Error::InvalidResponse("slip_frame_limit".into()));
+                }
+                remaining -= 1;
                 let b = self.buf[self.pos];
                 self.pos += 1;
 
@@ -104,7 +113,10 @@ impl SlipDecoder {
             // 缓冲耗尽，继续从串口读
             self.compact();
             let mut chunk = [0u8; 1024];
-            let n = reader.read(&mut chunk)?;
+            let n = match reader.read(&mut chunk) {
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                result => result?,
+            };
             if n == 0 {
                 return Err(Error::Io(std::io::Error::new(
                     std::io::ErrorKind::TimedOut,
@@ -119,6 +131,35 @@ impl SlipDecoder {
         if self.pos > 0 {
             self.buf.drain(..self.pos);
             self.pos = 0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_escapes_and_buffered_following_frame_are_preserved() {
+        let mut payload = vec![42; 1022];
+        payload.extend([END, ESC]);
+        let mut bytes = encode_frame(&payload);
+        bytes.extend(encode_frame(b"next"));
+        let mut input = bytes.as_slice();
+        let mut decoder = SlipDecoder::new();
+        assert_eq!(decoder.read_frame(&mut input).unwrap(), payload);
+        assert_eq!(decoder.read_frame(&mut input).unwrap(), b"next");
+    }
+
+    #[test]
+    fn noise_and_unterminated_frames_have_a_bound_and_decoder_can_recover() {
+        let mut decoder = SlipDecoder::new();
+        for prefix in [0, END] {
+            let mut bytes = vec![1; MAX_WIRE_BYTES + 1];
+            bytes[0] = prefix;
+            let error = decoder.read_frame(&mut bytes.as_slice()).unwrap_err();
+            assert_eq!(error.to_string(), "invalid_response:slip_frame_limit");
+            assert_eq!(decoder.read_frame(&mut encode_frame(b"ok").as_slice()).unwrap(), b"ok");
         }
     }
 }

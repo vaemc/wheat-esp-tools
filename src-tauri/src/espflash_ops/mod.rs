@@ -355,6 +355,29 @@ pub async fn espflash_write_flash(
     .await
 }
 
+/// Never truncate a prior backup. Remove only incomplete files created by this attempt.
+fn save_flash_read(
+    path: &str,
+    size: u32,
+    read: impl FnOnce(&mut BufWriter<fs::File>) -> Result<(), String>,
+) -> Result<(), String> {
+    let file = fs::File::create_new(path).map_err(|e| format!("create_failed:{path}:{e}"))?;
+    let mut writer = BufWriter::new(file);
+    let result = read(&mut writer).and_then(|()| {
+        writer.flush().map_err(|e| format!("write_failed:{e}"))?;
+        let written = writer.get_ref().metadata().map_err(|e| format!("write_failed:{e}"))?.len();
+        if written != u64::from(size) {
+            return Err(format!("write_failed:{written}/{size}"));
+        }
+        Ok(())
+    });
+    drop(writer);
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
 #[tauri::command]
 pub async fn espflash_read_flash(
     window: WebviewWindow,
@@ -459,25 +482,13 @@ pub async fn espflash_read_flash(
                     true,
                 );
 
-                // 流式写入目标文件；失败时删除半截文件
-                let file = fs::File::create(&args.save_path)
-                    .map_err(|e| format!("create_failed:{e}"))?;
-                let mut writer = BufWriter::new(file);
-
-                let read_result = flasher
-                    .read_flash(offset, read_size, &mut writer, &mut sink)
-                    .map_err(map_esp_error)
-                    .and_then(|()| writer.flush().map_err(|e| format!("write_failed:{e}")));
+                let read_result = save_flash_read(&args.save_path, read_size, |writer| {
+                    flasher.read_flash(offset, read_size, writer, &mut sink).map_err(map_esp_error)
+                });
 
                 match read_result {
                     Ok(()) => {
-                        drop(writer);
-                        let written = fs::metadata(&args.save_path).map(|m| m.len()).unwrap_or(0);
-                        if written == 0 {
-                            let _ = fs::remove_file(&args.save_path);
-                            return Err("empty_read_result".into());
-                        }
-
+                        let written = u64::from(read_size);
                         flasher.finish().map_err(map_esp_error)?;
                         emitter.emit(
                             "done",
@@ -495,8 +506,6 @@ pub async fn espflash_read_flash(
                         return Ok(());
                     }
                     Err(e) => {
-                        drop(writer);
-                        let _ = fs::remove_file(&args.save_path);
                         last_err = e;
                         let _ = flasher.finish();
                         if is_retryable_read_error(&last_err) {
@@ -738,6 +747,30 @@ mod range_tests {
         assert_eq!(adjacent[0].addr, 8);
         let error = validate_segments(&[segment(4), segment(0)], None).unwrap_err();
         assert!(error.starts_with("segment_overlap:"));
+    }
+
+    #[test]
+    fn read_output_rejects_short_reads_and_preserves_previous_backups() {
+        let name = temp_image("read");
+        let path = name.to_str().unwrap();
+        let write = |out: &mut BufWriter<fs::File>| out.write_all(b"data").map_err(|e| e.to_string());
+        assert!(save_flash_read(path, 8, write).is_err());
+        assert!(!name.exists());
+        save_flash_read(path, 4, write).unwrap();
+        assert!(save_flash_read(path, 4, |_| panic!("must not read")).is_err());
+        assert_eq!(fs::read(path).unwrap(), b"data");
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn only_retry_transient_read_errors() {
+        for e in ["invalid_response:bad_slip_escape:0xff", "invalid_response:bad_md5_frame_len:5",
+                  "command_timeout:READ_FLASH", "read_corrupt:md5_mismatch"] {
+            assert!(is_retryable_read_error(e));
+        }
+        for e in ["cancelled", "create_failed:timeout.bin", "offset_oob:0x10", "write_failed:2/4"] {
+            assert!(!is_retryable_read_error(e));
+        }
     }
 
     #[test]

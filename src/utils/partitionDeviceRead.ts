@@ -28,5 +28,6 @@ export async function readPartitionTableFromDevice(
     options
   );
   const buffer = await readFile(ptPath);
-  return parsePartitionTableBinary(new Uint8Array(buffer));
+  if (buffer.byteLength !== PARTITION_TABLE_SIZE) throw new Error("read_corrupt");
+  return parsePartitionTableBinary(buffer);
 }

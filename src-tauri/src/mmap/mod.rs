@@ -407,8 +407,14 @@ fn parse_index_from_bin_bytes(blob: &[u8], path: &str) -> Result<MmapIndexPrevie
         return Err(format!("无效的文件数: {file_count}"));
     }
     let table_bytes = file_count as usize * TABLE_ENTRY_LEN;
-    if blob.len() < HEADER_LEN + table_bytes {
+    let payload = blob[HEADER_LEN..]
+        .get(..payload_len as usize)
+        .ok_or_else(|| "镜像载荷不完整".to_string())?;
+    if payload.len() < table_bytes {
         return Err("镜像表损坏：长度不足".to_string());
+    }
+    if compute_checksum(payload) != checksum {
+        return Err("镜像载荷校验失败".into());
     }
 
     let mut files = Vec::with_capacity(file_count as usize);
@@ -419,6 +425,12 @@ fn parse_index_from_bin_bytes(blob: &[u8], path: &str) -> Result<MmapIndexPrevie
         let name = String::from_utf8_lossy(&name_raw[..end]).into_owned();
         let size = read_u32_le(blob, base + 32)?;
         let offset = read_u32_le(blob, base + 36)?;
+        let start = table_bytes as u64 + u64::from(offset);
+        if start + 2 + u64::from(size) > u64::from(payload_len)
+            || payload[start as usize..start as usize + 2] != MAGIC
+        {
+            return Err(format!("镜像表损坏：文件 {name} 的位置或长度无效"));
+        }
         let width = read_u16_le(blob, base + 40)?;
         let height = read_u16_le(blob, base + 42)?;
         files.push(MmapIndexEntry {
@@ -609,6 +621,14 @@ mod tests {
         assert_eq!(&blob[0..4], &5u32.to_le_bytes());
         let from_bin = preview_mmap_index_from_bin(out.to_str().unwrap()).unwrap();
         assert!(from_bin.files.iter().any(|e| e.name == "index.json"));
+        assert!(parse_index_from_bin_bytes(&blob[..blob.len() - 1], "short").is_err());
+        let mut damaged = blob.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        assert!(parse_index_from_bin_bytes(&damaged, "corrupt").is_err());
+        damaged[HEADER_LEN + 36..HEADER_LEN + 40].copy_from_slice(&u32::MAX.to_le_bytes());
+        let checksum = compute_checksum(&damaged[HEADER_LEN..]);
+        damaged[4..8].copy_from_slice(&checksum.to_le_bytes());
+        assert!(parse_index_from_bin_bytes(&damaged, "bad-offset").is_err());
 
         let _ = fs::remove_dir_all(&root);
         let _ = fs::remove_dir_all(&out_dir);

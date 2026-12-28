@@ -53,6 +53,7 @@ export function usePartitionOps(partitions: Ref<FlashPartition[]>) {
         "partition",
         `${safeFileStem(partition.name)}-${nowMs()}.bin`
       );
+      requirePort(partition);
       await readFlash(
         port,
         portBaud,
@@ -60,6 +61,7 @@ export function usePartitionOps(partitions: Ref<FlashPartition[]>) {
         formatHexForEsptool(partition.size),
         path
       );
+      requirePort(partition);
       await openFileInExplorer(path);
       return path;
     } finally {

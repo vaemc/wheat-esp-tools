@@ -12,7 +12,7 @@ import {
 import { readPartitionTableFromDevice } from "@/utils/partitionDeviceRead";
 import { resolvePartitionTableOffset } from "@/utils/partitionTable";
 import { joinTempWorkDir } from "@/utils/tempWorkDir";
-import { usePortStore } from "@/stores/port";
+import { usePartitionSource } from "@/composables/usePartitionSource";
 import { usePartitionTableStore } from "@/stores/partitionTable";
 import { useElfHistoryStore } from "@/stores/elfHistory";
 import { storeToRefs } from "pinia";
@@ -48,10 +48,18 @@ export function useCoredumpAnalyzer() {
   const report = ref<CoredumpReport | null>(null);
   const symbols = ref<SymbolHit[]>([]);
   const elfSha256 = ref("");
-  const parseError = ref("");
   const lineHits = ref<Record<number, Addr2LineFrame[]>>({});
   const lineLoading = ref(false);
   let lineSeq = 0;
+  let localDump = false;
+
+  function clearDeviceDump() {
+    if (localDump) return;
+    detectedInfo.value = "";
+    dumpPath.value = "";
+    report.value = null;
+  }
+  const captureDevice = usePartitionSource(clearDeviceDump);
 
   const diagnosis = computed<Diagnosis | null>(() => {
     const r = report.value;
@@ -153,8 +161,9 @@ export function useCoredumpAnalyzer() {
   });
 
   watch(lookupKey, async (key) => {
+    const seq = ++lineSeq;
+    lineHits.value = {};
     if (!key) {
-      lineHits.value = {};
       lineLoading.value = false;
       return;
     }
@@ -165,7 +174,6 @@ export function useCoredumpAnalyzer() {
       .split(",")
       .map((s) => Number(s))
       .filter((n) => Number.isFinite(n) && n > 0);
-    const seq = ++lineSeq;
     lineLoading.value = true;
     try {
       const hits = await lookupAddr2line(path, addresses);
@@ -193,7 +201,6 @@ export function useCoredumpAnalyzer() {
   });
 
   function applyDump(bytes: Uint8Array, path: string): void {
-    parseError.value = "";
     const parsed = parseCoredumpImage(bytes);
     report.value = parsed;
     dumpPath.value = path;
@@ -205,58 +212,58 @@ export function useCoredumpAnalyzer() {
     }
   }
 
-  async function locateCoredumpPartition(): Promise<{
-    port: string;
-    part: FlashPartition;
-  }> {
-    const port = usePortStore().selectedPort;
-    if (!port) {
-      throw new Error("NO_PORT");
-    }
+  async function locateCoredumpPartition(source: ReturnType<typeof captureDevice>): Promise<FlashPartition> {
+    source.check();
     const ptOffset = resolvePartitionTableOffset(tableOffset.value);
-    const partitions = await readPartitionTableFromDevice(port, baudRate.value, ptOffset, {
+    const partitions = await readPartitionTableFromDevice(source.port, baudRate.value, ptOffset, {
       after: "no-reset",
     });
+    source.check();
     const part = findCoredumpPartition(partitions);
-    if (!part) {
-      detectedInfo.value = "";
-      throw new Error("NO_COREDUMP");
-    }
-    detectedInfo.value = `${part.name} @ ${formatHexDisplay(part.offset)}, ${formatHexDisplay(part.size)}`;
-    return { port, part };
+    if (!part) throw new Error("NO_COREDUMP");
+    return part;
   }
 
   async function readFromDevice(): Promise<void> {
+    if (loading.value) throw new Error("ESPFLASH_BUSY");
+    const source = captureDevice();
+    clearDeviceDump();
     loading.value = true;
     try {
-      const { port, part } = await locateCoredumpPartition();
+      const part = await locateCoredumpPartition(source);
       const savePath = await joinTempWorkDir("coredump", `dump-${nowMs()}.bin`);
+      source.check();
       await readFlash(
-        port,
+        source.port,
         baudRate.value,
         formatHexForEsptool(part.offset),
         formatHexForEsptool(part.size),
-        savePath,
-        { after: "hard-reset" }
+        savePath
       );
       const bytes = await readFile(savePath);
-      applyDump(new Uint8Array(bytes), savePath);
+      source.check();
+      if (bytes.length !== part.size) throw new Error("read_corrupt");
+      applyDump(bytes, savePath);
+      localDump = false;
+      detectedInfo.value = `${part.name} @ ${formatHexDisplay(part.offset)}, ${formatHexDisplay(part.size)}`;
     } finally {
       loading.value = false;
     }
   }
 
-  async function eraseCoredumpPartition(): Promise<void> {
+  async function eraseCoredumpPartition(source: ReturnType<typeof captureDevice>): Promise<void> {
+    if (loading.value) throw new Error("ESPFLASH_BUSY");
     loading.value = true;
     try {
-      const { port, part } = await locateCoredumpPartition();
+      const part = await locateCoredumpPartition(source);
+      source.check();
       await eraseRegion(
-        port,
+        source.port,
         baudRate.value,
         formatHexForEsptool(part.offset),
-        formatHexForEsptool(part.size),
-        { after: "hard-reset" }
+        formatHexForEsptool(part.size)
       );
+      if (localDump || !source.isCurrent()) return;
       dumpPath.value = "";
       report.value = {
         header: { dataLen: 0, version: 0, chipRev: 0 },
@@ -294,8 +301,9 @@ export function useCoredumpAnalyzer() {
     loading.value = true;
     try {
       const bytes = await readFile(selected);
+      applyDump(bytes, selected);
+      localDump = true;
       detectedInfo.value = selected;
-      applyDump(new Uint8Array(bytes), selected);
       return true;
     } finally {
       loading.value = false;
@@ -402,9 +410,9 @@ export function useCoredumpAnalyzer() {
     lineHits,
     panicLogText,
     addr2lineCmd,
-    parseError,
     formatPc,
     readFromDevice,
+    captureDevice,
     eraseCoredumpPartition,
     openDumpFile,
     loadFirmwareElf,

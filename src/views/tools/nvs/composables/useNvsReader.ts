@@ -183,9 +183,7 @@ export function useNvsReader() {
 
   /** 探测 NVS 分区后读取并解析；偏移/大小完全来自分区表 */
   async function readFromDevice() {
-    if (loading.value) {
-      return;
-    }
+    if (loading.value) throw new Error("BUSY");
     const { port, check } = capture();
 
     loading.value = true;
@@ -195,14 +193,13 @@ export function useNvsReader() {
       const target = await locateNvsOnDevice(port);
       const savePath = await nvsTempPath(`nvs-${nowMs()}.bin`);
       check();
+      // 分区表读取后串口已关闭，重新连接时不能假定芯片还在下载模式。
       await readFlash(
         port,
         baudRate.value,
         formatHexForEsptool(target.offset),
         formatHexForEsptool(target.size),
-        savePath,
-        // 分区表读取已用 no-reset 留在下载模式；最后一次再硬复位跑用户程序
-        { before: "no-reset", after: "hard-reset" }
+        savePath
       );
       const parsed = await parseNvsPartition(savePath);
       check();

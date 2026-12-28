@@ -88,9 +88,13 @@ function parseContainer(bytes: Uint8Array): {
     }
     base = 4;
   }
+  if (bytes.length < base + 12) throw new Error("Truncated EAF header");
   const frameCount = u32(view, base);
   const storedLen = u32(view, base + 8);
   const tableOffset = base + 12;
+  if (!frameCount || frameCount * 8 > storedLen || storedLen > bytes.length - tableOffset) {
+    throw new Error("Invalid EAF frame table or payload length");
+  }
   const body = bytes.subarray(tableOffset, tableOffset + storedLen);
   const bodyView = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const tableBytes = frameCount * 8;
@@ -101,17 +105,14 @@ function parseContainer(bytes: Uint8Array): {
     const offset = u32(bodyView, i * 8 + 4);
     const start = tableBytes + offset;
     const end = start + size;
-    if (end > body.length) {
-      continue;
+    if (size < 2 || end > body.length) {
+      throw new Error(`Truncated EAF frame ${i + 1}`);
     }
     const entry = body.subarray(start, end);
     if (entry[0] !== 0x5a || entry[1] !== 0x5a) {
-      continue;
+      throw new Error(`Invalid EAF frame marker ${i + 1}`);
     }
     frames.push(entry.subarray(2));
-  }
-  if (frames.length === 0) {
-    throw new Error("No decodable frames in EAF");
   }
   return { frameCount: frames.length, frames };
 }
@@ -137,18 +138,28 @@ function parseFrame(payload: Uint8Array): ParsedFrame | null {
   const height = u16(view, 12);
   const blockCount = u16(view, 14);
   const splitHeight = u16(view, 16);
+  if (!width || !height || !splitHeight || blockCount !== Math.ceil(height / splitHeight) ||
+      18 + blockCount * 4 > payload.length) {
+    throw new Error("Invalid EAF block table");
+  }
   const blockLens: number[] = [];
   for (let i = 0; i < blockCount; i++) {
     blockLens.push(u32(view, 18 + i * 4));
   }
   let cursor = 18 + blockCount * 4;
+  const paletteSize = bitDepth === 4 ? 64 : bitDepth === 8 ? 1024 : 0;
+  let end = cursor + paletteSize;
+  for (const len of blockLens) {
+    if (!len || end + len > payload.length) throw new Error("Truncated EAF block");
+    if (payload[end] === 1 || payload[end] === 3) {
+      if (len < 3 || u16(view, end + 1) > len - 3) throw new Error("Invalid EAF dictionary");
+    }
+    end += len;
+  }
   let palette: Uint8Array | null = null;
-  if (bitDepth === 4) {
-    palette = payload.subarray(cursor, cursor + 64);
-    cursor += 64;
-  } else if (bitDepth === 8) {
-    palette = payload.subarray(cursor, cursor + 1024);
-    cursor += 1024;
+  if (paletteSize) {
+    palette = payload.subarray(cursor, cursor + paletteSize);
+    cursor += paletteSize;
   }
   return {
     meta: { width, height, splitHeight, bitDepth, blockCount },
@@ -223,9 +234,6 @@ async function frameToCanvas(
     throwIfAborted(signal);
     const len = blockLens[i] >>> 0;
     const end = cursor + len;
-    if (end > data.length) {
-      break;
-    }
     const enc = data[cursor];
     const stripH = Math.min(meta.splitHeight, meta.height - y);
     const expected =
@@ -350,15 +358,17 @@ export async function decodeEaf(
 }
 
 export function isEafBytes(bytes: Uint8Array): boolean {
-  if (bytes.length < 16) {
-    return false;
-  }
+  const base = bytes[0] === 0x89 ? 4 : 0;
+  if (bytes.length < base + 12) return false;
   if (bytes[0] === 0x89) {
     const tag = ascii(bytes.subarray(1, 4));
-    return tag === "EAF" || tag === "AAF";
+    if (tag !== "EAF" && tag !== "AAF") return false;
   }
-  // legacy without magic
-  return bytes.length >= 12;
+  // Legacy containers omit the magic but still have a frame table.
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = u32(view, base);
+  const length = u32(view, base + 8);
+  return count > 0 && count * 8 + 2 <= length && length <= bytes.length - base - 12;
 }
 
 export interface EafProbeMeta {

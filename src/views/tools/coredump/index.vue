@@ -437,6 +437,7 @@ const {
   symbols,
   elfSha256,
   readFromDevice,
+  captureDevice,
   eraseCoredumpPartition,
   openDumpFile,
   loadFirmwareElf,
@@ -699,14 +700,13 @@ async function onEraseDump() {
     message.warning(t("nvs.noPort"));
     return;
   }
+  const source = captureDevice();
   Modal.confirm({
     title: t("crash.eraseConfirmTitle"),
     content: () =>
       h("div", null, [
         h("p", { style: "margin:0 0 6px;" }, t("crash.eraseConfirmBody")),
-        detectedInfo.value
-          ? h("p", { class: "mono", style: "margin:0 0 6px;" }, detectedInfo.value)
-          : null,
+        h("p", { class: "mono", style: "margin:0 0 6px;" }, source.port),
         h(
           "p",
           { style: "margin:8px 0 0; color:#fa8c16; font-size:12px;" },
@@ -718,7 +718,7 @@ async function onEraseDump() {
     cancelText: t("nvs.confirmWriteCancel"),
     async onOk() {
       try {
-        await eraseCoredumpPartition();
+        await eraseCoredumpPartition(source);
         message.success(t("crash.eraseSuccess"));
       } catch (e) {
         if (e instanceof Error && e.message === "NO_PORT") {

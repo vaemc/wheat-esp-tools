@@ -16,10 +16,12 @@ export function usePartitionSource(invalidate: () => void) {
     const port = ports.selectedPort;
     if (!port) throw new Error("NO_PORT");
     const request = generation;
+    const isCurrent = () => generation === request;
     return {
       port,
+      isCurrent,
       check() {
-        if (generation !== request) throw new Error("STALE_PARTITION");
+        if (!isCurrent()) throw new Error("STALE_PARTITION");
       },
     };
   };

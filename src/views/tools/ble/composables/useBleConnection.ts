@@ -51,7 +51,7 @@ function bytesToHex(bytes: number[]): string {
 
 function formatNotifyValue(charUuid: string, value: number[]): string {
   const u = charUuid.toLowerCase();
-  if (u.includes("ff02") && value.length >= 4) {
+  if (u === ESP_TEST_CHAR_COUNTER && value.length >= 4) {
     const n =
       value[0]! |
       (value[1]! << 8) |
@@ -80,6 +80,13 @@ export function useBleConnection() {
   let unlistenNotify: UnlistenFn | null = null;
   let unlistenDisc: UnlistenFn | null = null;
 
+  function clearSession() {
+    connected.value = false;
+    info.value = null;
+    lastCounter.value = null;
+    subscribed.value = new Set();
+  }
+
   function pushLog(kind: BleLogLine["kind"], text: string) {
     logs.value = [
       ...logs.value.slice(-199),
@@ -94,10 +101,11 @@ export function useBleConnection() {
   async function ensureListeners() {
     if (!unlistenNotify) {
       unlistenNotify = await listen<BleNotifyPayload>("ble_notification", (e) => {
+        if (!connected.value) return;
         const { char_uuid, value } = e.payload;
         const formatted = formatNotifyValue(char_uuid, value);
         pushLog("rx", `Notify ${shortUuid(char_uuid)}: ${formatted}`);
-        if (char_uuid.toLowerCase().includes("ff02") && value.length >= 4) {
+        if (char_uuid.toLowerCase() === ESP_TEST_CHAR_COUNTER && value.length >= 4) {
           lastCounter.value =
             (value[0]! |
               (value[1]! << 8) |
@@ -109,9 +117,7 @@ export function useBleConnection() {
     }
     if (!unlistenDisc) {
       unlistenDisc = await listen("ble_disconnected", () => {
-        connected.value = false;
-        info.value = null;
-        subscribed.value = new Set();
+        clearSession();
         pushLog("info", "设备已断开");
       });
     }
@@ -124,13 +130,14 @@ export function useBleConnection() {
     connecting.value = true;
     try {
       await ensureListeners();
+      // The backend drops the previous peripheral before attempting a new connection.
+      clearSession();
       const result = await invoke<BleConnectInfo>("ble_connect", {
         address,
         name: name || null,
       });
       info.value = result;
       connected.value = true;
-      subscribed.value = new Set();
       pushLog(
         "info",
         `已连接 ${result.name || "(unnamed)"} ${result.address}，服务 ${result.services.length} 个`
@@ -147,30 +154,32 @@ export function useBleConnection() {
   }
 
   async function disconnect() {
+    clearSession();
     try {
       await invoke("ble_disconnect");
     } catch {
       /* ignore */
     }
-    connected.value = false;
-    info.value = null;
-    subscribed.value = new Set();
     pushLog("info", "已断开连接");
   }
 
   async function read(serviceUuid: string, charUuid: string) {
+    const session = info.value;
+    if (!session || busy.value) return;
     busy.value = true;
     try {
       const data = await invoke<number[]>("ble_read", {
         serviceUuid,
         charUuid,
       });
+      if (info.value !== session) return;
       pushLog(
         "rx",
         `Read ${shortUuid(charUuid)}: ${formatNotifyValue(charUuid, data)}`
       );
       return data;
     } catch (err) {
+      if (info.value !== session) return;
       const msg = typeof err === "string" ? err : String(err ?? "读取失败");
       pushLog("error", msg);
       message.error(msg);

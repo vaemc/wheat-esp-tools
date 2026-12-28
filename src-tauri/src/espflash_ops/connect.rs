@@ -156,9 +156,11 @@ pub fn write_baud_candidates(requested: u32) -> Vec<u32> {
 
 pub fn is_retryable_read_error(err: &str) -> bool {
     err.starts_with("read_corrupt:")
-        || err.contains("timeout")
-        || err.contains("Timeout")
-        || err.contains("TimedOut")
+        || err.starts_with("invalid_response:bad_md5_frame_len:")
+        || err.starts_with("invalid_response:bad_slip_escape:")
+        || err == "invalid_response:slip_frame_limit"
+        || err.starts_with("serial_timeout:")
+        || err.starts_with("command_timeout:")
         || err.starts_with("io_error:")
         // Windows USB 串口偶发 PurgeComm / SetCommTimeouts / EscapeCommFunction 失败
         || err.starts_with("serial_error:")

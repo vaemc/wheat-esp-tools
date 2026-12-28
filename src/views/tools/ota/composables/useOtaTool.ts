@@ -69,13 +69,13 @@ export function useOtaTool() {
     try {
       const path = await tempPath(`otadata-${nowMs()}.bin`);
       source.check();
+      // 前一次操作已关闭串口，使用默认复位重新进入下载模式。
       await readFlash(
         source.port,
         baudRate.value,
         formatHexForEsptool(otadata.offset),
         formatHexForEsptool(otadata.size),
-        path,
-        { before: "no-reset", after: "hard-reset" }
+        path
       );
       const raw = await readFile(path);
       source.check();
@@ -179,7 +179,7 @@ export function useOtaTool() {
 
   async function readOtaPartition(): Promise<string> {
     if (loading.value) throw new Error("ESPFLASH_BUSY");
-    const { port } = capture();
+    const { port, check } = capture();
     const target = selectedPartition.value;
     if (!target) {
       throw new Error("NO_TARGET");
@@ -189,6 +189,7 @@ export function useOtaTool() {
       const path = await tempPath(
         `ota_${otaSlotOf(target)}-${nowMs()}.bin`
       );
+      check();
       await readFlash(
         port,
         baudRate.value,
@@ -196,6 +197,7 @@ export function useOtaTool() {
         formatHexForEsptool(target.size),
         path
       );
+      check();
       await openFileInExplorer(path);
       return path;
     } finally {
