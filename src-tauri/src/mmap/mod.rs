@@ -285,7 +285,7 @@ fn collect_pack_entries(
 
     for fp in &files {
         let rel = rel_posix(root, fp)?;
-        if rel.as_bytes().len() >= MAX_NAME_LEN {
+        if rel.len() >= MAX_NAME_LEN {
             return Err(format!("路径名过长 (>={MAX_NAME_LEN}): {rel}"));
         }
         if rel == INDEX_JSON_NAME {
@@ -302,7 +302,7 @@ fn collect_pack_entries(
         let content = build_index_json_from_rels(&rels);
         let bytes = content.into_bytes();
         entries.push((INDEX_JSON_NAME.to_string(), bytes));
-        entries.sort_by(|a, b| a.0.to_ascii_lowercase().cmp(&b.0.to_ascii_lowercase()));
+        entries.sort_by_key(|a| a.0.to_ascii_lowercase());
         "generated".to_string()
     } else {
         "none".to_string()
@@ -375,7 +375,7 @@ fn build_index_rows_from_dir(root: &Path) -> Result<Vec<MmapIndexEntry>, String>
     let mut payload_offset: u32 = 0;
     for fp in &files {
         let rel = rel_posix(root, fp)?;
-        if rel.as_bytes().len() >= MAX_NAME_LEN {
+        if rel.len() >= MAX_NAME_LEN {
             return Err(format!("路径名过长 (>={MAX_NAME_LEN}): {rel}"));
         }
         let size = fs::metadata(fp)
@@ -458,7 +458,7 @@ pub fn probe_mmap_assets_dir(dir: &str) -> Result<MmapProbeResult, String> {
                 continue;
             }
         };
-        if rel.as_bytes().len() >= MAX_NAME_LEN {
+        if rel.len() >= MAX_NAME_LEN {
             errors.push(format!("路径名过长 (>={MAX_NAME_LEN}): {rel}"));
             continue;
         }
@@ -519,7 +519,7 @@ fn extract_file_bytes_from_blob(blob: &[u8], entry: &MmapIndexEntry) -> Result<V
     if end > blob.len() {
         return Err(format!("无法读取包内文件 {}: 超出镜像范围", entry.name));
     }
-    if &blob[magic_at..magic_at + 2] != MAGIC {
+    if blob[magic_at..magic_at + 2] != MAGIC {
         return Err(format!("包内文件 {} 魔数校验失败", entry.name));
     }
     Ok(blob[data_at..end].to_vec())

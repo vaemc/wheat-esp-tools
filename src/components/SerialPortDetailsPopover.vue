@@ -31,13 +31,14 @@
         </div>
       </a-spin>
     </template>
-    <a-button size="small" class="port-details-btn">
-      {{ $t("device.portDetails") }}
+    <a-button :title="$t('device.portListTitle')" :aria-label="$t('device.portListTitle')">
+      <template #icon><UnorderedListOutlined /></template>
     </a-button>
   </a-popover>
 </template>
 
 <script setup lang="ts">
+import { UnorderedListOutlined } from "@ant-design/icons-vue";
 import { onUnmounted, ref } from "vue";
 import { getSerialPortDetails } from "@/utils/common";
 import type { SerialPortDetail } from "@/types/serial";
@@ -70,6 +71,8 @@ const refresh = async () => {
     if (seq === refreshSeq) {
       ports.value = list;
     }
+  } catch {
+    if (seq === refreshSeq) ports.value = [];
   } finally {
     if (seq === refreshSeq) {
       loading.value = false;
@@ -100,19 +103,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.port-details-btn {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
-  border-color: rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.04);
-}
-.port-details-btn:hover {
-  color: rgba(255, 255, 255, 0.92);
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.08);
-}
-
 .popover-head {
   margin-bottom: 8px;
   font-weight: 500;
@@ -152,7 +142,7 @@ onUnmounted(() => {
   max-width: 360px;
 }
 .serial-port-details-popover .ant-popover-inner {
-  background: #1f1f1f;
+  background: var(--panel);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 </style>

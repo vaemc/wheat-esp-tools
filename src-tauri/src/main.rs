@@ -154,7 +154,7 @@ fn parse_hex_bytes(s: &str) -> Result<Vec<u8>, String> {
         .chars()
         .filter(|c| !c.is_whitespace() && *c != ':' && *c != '-' && *c != ',')
         .collect();
-    if cleaned.len() % 2 != 0 {
+    if !cleaned.len().is_multiple_of(2) {
         return Err("十六进制字符串长度必须为偶数".into());
     }
     let mut out = Vec::with_capacity(cleaned.len() / 2);
@@ -315,7 +315,7 @@ fn rebuild_nvs_partition(
 ) -> Result<NvsRebuildSummary, String> {
     let bytes = fs::read(source_path).map_err(|e| format!("读取源 NVS 失败: {e}"))?;
     let size = bytes.len() as u64;
-    if size == 0 || size % 0x1000 != 0 {
+    if size == 0 || !size.is_multiple_of(0x1000) {
         return Err("源 NVS 大小必须是 4096 (0x1000) 的整数倍".into());
     }
 
@@ -528,11 +528,6 @@ fn app_workdir() -> std::path::PathBuf {
         }
     }
     dir
-}
-
-#[tauri::command]
-fn get_current_dir() -> Result<String, String> {
-    Ok(app_workdir().display().to_string())
 }
 
 #[tauri::command]
@@ -850,7 +845,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_serial_port_list,
             get_serial_port_details,
-            get_current_dir,
             open_file_in_explorer,
             open_directory_in_explorer,
             get_file_info,

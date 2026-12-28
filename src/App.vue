@@ -3,6 +3,22 @@
     :locale="antdLocale"
     :theme="{
       algorithm: theme.darkAlgorithm,
+      token: {
+        colorPrimary: '#407dff',
+        colorInfo: '#407dff',
+        colorLink: '#82afff',
+        colorBgBase: '#0c1016',
+        colorBgContainer: '#171e27',
+        colorBgElevated: '#202933',
+        colorBorder: '#343e4b',
+        colorBorderSecondary: '#28323e',
+        colorText: '#e8eef5',
+        colorTextSecondary: '#a5b2c2',
+        fontFamily: 'inherit',
+        borderRadius: 7,
+        fontSize: 13,
+        controlHeight: 34,
+      },
     }"
   >
     <RouterView />

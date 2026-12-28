@@ -1,601 +1,255 @@
-# Wheat ESP Tools
+# ![Wheat ESP Tools](images/banner.jpg)
 
-<img src="images/banner.jpg" alt="Wheat ESP Tools" width="800">
+[简体中文](./README.md) · English · [Download](https://github.com/vaemc/wheat-esp-tools/releases)
 
-A desktop toolkit for ESP series chips. Covers firmware flash and merge, partition tables, OTA, NVS, Bluetooth scanning, chip pinout diagrams, embedded image and audio format conversion, and mmap asset packing. Built with [Tauri](https://tauri.app/) and [Vue 3](https://vuejs.org/) — no separate CLI install required.
+Wheat ESP Tools is a desktop toolkit for ESP development boards on Windows, Linux, and macOS. Import an ESP-IDF or PlatformIO build, check where each image fits in flash, and program the board. The same workspace lets you inspect partitions, debug Bluetooth devices and analyze crashes.
 
-[简体中文](./README.md) | English
+> Both language editions use 1600 × 1000 screenshots captured in Ego Lite. Ports, firmware, partitions, Bluetooth devices, logs and conversion previews use demonstration data. Check your own build configuration and board capacity before flashing.
 
----
+| Task | Pages |
+| --- | --- |
+| Get started | [Installation and connection](#installation-and-connection) · [Firmware Flash](#firmware-flash) · [Firmware Management](#firmware-management) · [Quick Flash](#quick-flash) |
+| Storage and diagnostics | [Partition Table](#partition-table) · [OTA Partitions](#ota-partitions) · [NVS Partition](#nvs-partition) · [Crash Analysis](#crash-analysis) |
+| Hardware | [Bluetooth](#bluetooth) · [GATT communication](#gatt-communication) · [Chip Pinout](#chip-pinout) |
+| Prepare assets | [Image Tools](#image-tools) · [Audio Tools](#audio-tools) · [Font Tools](#font-tools) · [File Tools](#file-tools) |
+| Application | [Settings and data directories](#settings-and-data-directories) · [Build from source](#build-from-source) · [License](#license) |
 
-## Table of Contents
+## Installation and connection
 
-- [Overview](#overview)
-- [Feature Summary](#feature-summary)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [UI Layout](#ui-layout)
-- [Device Connection](#device-connection)
-- [Firmware Flash](#firmware-flash)
-- [Firmware Management](#firmware-management)
-- [Partition Table](#partition-table)
-- [OTA Partitions](#ota-partitions)
-- [NVS Partition](#nvs-partition)
-- [Bluetooth](#bluetooth)
-- [Chip Pinout](#chip-pinout)
-- [Image Tools](#image-tools)
-- [Audio Tools](#audio-tools)
-- [File Tools](#file-tools)
-- [Terminal Output](#terminal-output)
-- [Data Directories](#data-directories)
-- [Feature Status](#feature-status)
-- [License](#license)
-
----
-
-## Overview
-
-Wheat ESP Tools gathers common ESP development tasks into one desktop app — from serial flashing and partition maintenance to Bluetooth discovery and asset conversion. Serial operations (flash, read, erase, device info, etc.) are handled natively in the app; Bluetooth scanning and capabilities such as NVS parsing and GIF→EAF conversion are implemented in the Tauri native layer.
-
-The sidebar is grouped by purpose:
-
-| Group | Modules |
-|-------|---------|
-| Flash & partitions | Firmware Flash, Firmware Management, Partition Table, OTA Partitions, NVS Partition |
-| Bluetooth & pinout | Bluetooth, Chip Pinout |
-| Utilities | Image Tools, Audio Tools, File Tools |
-
-UI language supports Simplified Chinese and English; switch inside the app.
-
----
-
-## Feature Summary
-
-| Module | Description |
-|--------|-------------|
-| Firmware Flash | Multi-firmware list, batch/single-row flash, merge to one `.bin`, export copies, full-chip erase/read |
-| Firmware Management | ESP-IDF / PlatformIO project history, local firmware library, quick flash |
-| Partition Table | CSV offset alignment, read from device with visualization, per-partition read/write/erase |
-| OTA Partitions | Parse otadata, switch boot slot, OTA app partition read/write/erase |
-| NVS Partition | Read from device or file, edit key-values, write back, generate image from CSV |
-| Bluetooth | BLE advertisement scan and filters; classic Bluetooth (BR/EDR) discovery on Windows |
-| Chip Pinout | Interactive ESP32-family pinout with category filter and datasheet links |
-| Image Tools | JPG→SJPG, GIF→EAF, GIF compress for LVGL / embedded displays |
-| Audio Tools | WAV→OGG (Opus); can detect Opus / Vorbis / FLAC |
-| File Tools | Pack an assets folder into an mmap `.bin`; preview the map table and `index.json` |
-
----
-
-## Requirements
-
-| Item | Requirement |
-|------|-------------|
-| OS | Windows (primary platform; classic Bluetooth depends on WinRT) |
-| Hardware | ESP board and a working USB serial driver (e.g. CH340, CP2102) |
-| Build from source (optional) | Node.js 18+, Yarn, Rust toolchain |
-
----
-
-## Installation
-
-### Pre-built installer
-
-Download from [Releases](https://github.com/vaemc/wheat-esp-tools/releases), run the setup wizard, then launch **Wheat ESP Tools**.
-
-### Build from source
-
-```bash
-yarn install
-yarn tauri dev      # development
-yarn tauri build    # production installer
-```
-
-Artifacts are under `src-tauri/target/release/bundle/`.
-
----
-
-## UI Layout
-
-| Area | Content |
-|------|---------|
-| Top bar | Serial port selector, device info, **Get device info** |
-| Left sidebar | Feature menu (grouped) |
-| Main area | Active tool page; recent pages kept alive (up to 6) |
-| Bottom bar | Global progress bar + xterm terminal for operation logs and progress |
-
-Default page: **Firmware Flash**.
-
----
-
-## Device Connection
-
-Device-facing features (flash, partition table, OTA, NVS, etc.) require a serial port selected in the top bar. Without one, related actions prompt you to select a port first.
-
-### Steps
-
-1. Connect the board to the PC over USB.
-2. Open **Serial port** in the top bar (the COM list refreshes when opened) and pick the target port.
-3. Click **Get device info** to read chip and Flash details.
-4. Changing the port clears cached device info; fetch again as needed.
-
-### Information shown
-
-- Chip model and revision
-- MAC address (click to copy)
-- Flash size
-- PSRAM, crystal frequency, feature summary
-- Security and other details (**More** panel)
-
-Serial port details can also show friendly name, USB description, and serial number.
-
-> Device info is not read automatically after selecting a port. Click **Get device info** manually.
-
----
+1. Install Wheat ESP Tools from [Releases](https://github.com/vaemc/wheat-esp-tools/releases). The installer includes the tools needed for flashing.
+2. Connect your board with a USB data cable. Install the appropriate serial driver, such as CH340 or CP210x, if needed. Open the port list in the upper right to check the port name and USB device details.
+3. Select the port and click **Read device info**. The header shows the chip, MAC address, flash capacity, PSRAM and crystal frequency when available. Click the MAC address to copy it. In a narrow window, open **…** to see all fields.
+4. Read device info again after switching ports. Bluetooth scanning, pinout lookup, local file inspection and asset conversion work without an ESP serial connection.
 
 ## Firmware Flash
 
-Main entry for multi-firmware flash, merge, and Flash-level shortcuts.
+![Firmware queue with four selected images, a flash layout and device information](images/en-flash.png)
 
-![Firmware Flash](images/en-flash.jpg)
+### Import files
 
-### Adding firmware
+| Source | Select or drop | What happens |
+| --- | --- | --- |
+| Binary images | One or more `.bin` files | A single hexadecimal address in the filename fills the address field. For example, `panel_0x10000.bin` maps to `0x10000`. You can edit the address manually |
+| ESP-IDF | `build/flasher_args.json` | Loads the image paths and addresses and adds the configuration to recent projects |
+| PlatformIO | `.pio/build/<environment>/idedata.json` | Loads the build environment and adds it to recent projects |
 
-Three sources are supported:
+### Check the layout and flash
 
-#### 1. Drop or select `.bin`
+The screenshot above shows an ESP32-S3 with 8 MB of flash. The queue contains `bootloader.bin`, `partition-table.bin`, `studio-panel.bin` and `assets.bin`. The layout shows where each segment starts. The percentage compares the combined size of the selected files with flash capacity.
 
-The first hex flash address (`0x` prefix) can be parsed from the filename:
+1. Check the rows to write. Verify the addresses, sizes and partition boundaries. The lightning button writes only its own row.
+2. Choose a baud rate and SPI mode. The defaults are `921600` and `DIO`. Other modes are `QIO`, `QOUT` and `DOUT`. Lower the baud rate if the connection is unreliable.
+3. Click **Start flashing**. The app verifies the write automatically and shows progress and logs at the bottom. Only one flash operation can run at a time.
+4. Keep the board connected while reading or writing. If a job fails, check port availability, drivers, wiring and the output log. You can collapse the log, copy it in full or press `Ctrl+C` to copy a selection.
 
-```
-name_0xaddress.bin
-```
+> **Erasing the entire flash removes the application, NVS settings and assets.** Back up any data you need before selecting **Erase all before flashing**.
 
-Example: `ESP32_0x10000.bin` → address `0x10000`. Multiple files can be added at once; addresses are editable in the list.
+### Merge, export and back up
 
-#### 2. ESP-IDF project config
-
-Select or drop:
-
-```
-your_project/build/flasher_args.json
-```
-
-Parses `flash_files` and chip type, fills the list, and records the config under **Firmware Management → Recent projects**.
-
-#### 3. PlatformIO project config
-
-Select or drop:
-
-```
-your_project/.pio/build/your_board/idedata.json
-```
-
-Same idea as ESP-IDF; also saved to recent projects.
-
-### Toolbar parameters
-
-| Parameter | Description |
-|-----------|-------------|
-| SPI mode | `keep` / `qio` / `qout` / `dio` / `dout`, default `keep` |
-| Flash baud rate | Default `1152000`, roughly `115200`–`1500000` |
-| Chip type | Auto-detected; **required for merge** |
-
-### List actions
-
-- Checkboxes: batch flash / merge / export only checked rows; header toggles all
-- Flash address: edit per row
-- Flash this row: write the current row only
-- Delete: remove from the list
-
-### Flash
-
-1. Check target firmware and confirm addresses.
-2. Optionally check **Erase flash before flashing**.
-3. Click **Flash**; the progress bar and bottom terminal show live write progress and logs.
-
-Serial flash/read/erase jobs are globally mutually exclusive — only one Flash operation runs at a time.
-
-### Merge firmware
-
-Merge multiple `.bin` files by address into one file (does not write to the device):
-
-1. Select chip type.
-2. Check the firmware to merge.
-3. Click **Merge**; you can confirm the output filename.
-
-Output is saved under the app `firmware/` directory, default name `{chip}-merge-bin-{timestamp}.bin`, then the folder opens.
-
-### Export
-
-Copy checked firmware to a user-chosen folder, named like `{stem}_{address}.bin`.
-
-### Shortcuts
-
-| Action | Description |
-|--------|-------------|
-| Erase flash | Erase entire Flash (uses the page baud rate) |
-| Read Flash | Read full chip from `0x0` (`ALL`), saved as `firmware/read-{timestamp}.bin`; read baud capped at `460800`, with automatic lower-baud retries on unstable links |
-
----
+| Action | Result |
+| --- | --- |
+| Merge | Combines selected images at their specified offsets. Confirm the output name to save it in the local firmware library. The default is `merge-bin-<timestamp>.bin`. No device is required |
+| Export firmware | Copies the selected files individually to a directory of your choice, with addresses in their filenames |
+| Read flash | Reads the entire chip from `0x0` and saves `read-<timestamp>.bin` in the local firmware library |
 
 ## Firmware Management
 
-Manages recent project configs and a local firmware library, plus quick flash.
+![Local test images, a pinned build and recent ESP-IDF and PlatformIO projects](images/en-firmware.png)
 
-![Firmware Management](images/en-firmware.jpg)
+**Recent Projects** lets you search names, paths and notes, pin frequent builds and reload a configuration on the flash page.
 
-Quick-flash parameters at the top: SPI mode, baud rate, erase-before-flash (same model as the Flash page; defaults baud `1152000`, SPI `keep`).
+**Local Firmware** lists `.bin` files in the temporary `wheat-esp-tools/firmware/` directory. Open the folder, refresh the list or search for an image. Quick Flash here uses the current flash settings and starts at `0x0`. Deleting a local image removes the file from disk. Removing a recent project only clears the history entry.
 
-### Recent projects
+### Quick Flash
 
-Automatically records ESP-IDF / PlatformIO configs imported from the Flash page:
+With the Windows Explorer integration installed, open a merged BIN image from its context menu. The separate window writes at `0x0` using `DIO` and `460800` baud, then verifies the write. Select the port with the arrow keys and press `Enter`, or click a port to start immediately. Press `Esc` to close. Use the main flash page for images that require another offset.
 
-- Shows project name and config path; **IDF** / **PIO** tags
-- Search by name or path
-- **Import to Flash page**: load config and jump to Flash
-- **Open**: reveal the config file in Explorer
-- **Delete**: remove the history entry
-
-### Local firmware
-
-Scans `.bin` files under the app `firmware/` directory:
-
-- **Open folder**: drop files there, then refresh to list them
-- **Quick flash**: write at address `0x0` with current quick-flash parameters (serial port required)
-- Search, open file, delete list items
-
----
+![Quick Flash window showing a simulated transfer to COM7](images/en-quick-flash.png)
 
 ## Partition Table
 
-Two sub-pages: **Device read** and **Offset alignment**. Partition table offset defaults to `0x8000` and can be changed and persisted in the app.
+### From Device
 
-### Device read
+The partition table offset defaults to `0x8000`. Set the offset and read baud rate for your project, then click **Read Table**. The charts show the flash layout and relative partition sizes. The table lists type, subtype, offset, size and flags, and can be copied as CSV.
 
-Read the partition table from a connected device and operate on individual partitions.
+![ESP32-S3 flash layout, size comparison and seven partition entries](images/en-partition1.png)
 
-![Partition Table · Device read](images/en-partition1.jpg)
+Each row offers a backup, write or erase operation. A binary must fit in the target partition. The board resets after writing. Check the target and save a backup before writing or erasing.
 
-1. Confirm partition table offset and read baud rate (default `460800`).
-2. Click **Read partition table**.
-3. Display includes:
-   - Flash layout and capacity charts
-   - Detail table: name, type, subtype, offset, size, flags
-   - Standard CSV (copyable)
-4. Each row supports **Read / Write / Erase**:
-   - Read: export a temporary `.bin` and open its folder
-   - Write: pick a `.bin` no larger than the partition; hard-reset afterward
-   - Erase: requires confirmation
+### Offset Align
 
-Partition table binary backups go to the system temp directory `wheat-esp-tools/partitions/`; single-partition dumps go to `wheat-esp-tools/partition/`.
+Paste an ESP-IDF partition CSV on the left. Keep known addresses and leave the other offsets empty. The right pane fills the gaps using alignment rules and shows total space used. No board is required.
 
-### Offset alignment
-
-Auto-align Offset fields in ESP-IDF partition CSV — no device required.
-
-![Partition Table · Offset alignment](images/en-partition2.jpg)
-
-1. Paste the partition CSV on the left.
-2. Rows with **empty Offset** are filled by ESP-IDF alignment rules.
-3. The right side previews the result and total Flash usage in real time.
-4. **Copy** places the aligned CSV on the clipboard.
-
-Example input:
+![Input CSV with blank offsets and the aligned partition table](images/en-partition2.png)
 
 ```csv
 # Name, Type, SubType, Offset, Size, Flags
-nvs,      data, nvs,     , 0x6000,
-otadata,  data, ota,     , 0x2000,
-phy_init, data, phy,     , 0x1000,
-factory,  app,  factory, , 1M,
+nvs,      data, nvs,      0x9000, 16K,
+otadata,  data, ota,            , 8K,
+phy_init, data, phy,            , 4K,
+ota_0,    app,  ota_0,          , 3M,
+ota_1,    app,  ota_1,          , 3M,
+assets,   data, spiffs,         , 1920K,
+coredump, data, coredump,       , 64K,
 ```
-
----
 
 ## OTA Partitions
 
-Read the device partition table and `otadata`, inspect the active boot slot, and maintain OTA app partitions. Requires a selected serial port, plus `otadata` and OTA app partitions (e.g. `ota_0`, `ota_1`) in the table.
+Read the OTA information to compare the sequence numbers, CRCs and validity of the two `otadata` records. The example shows `ota_0` as the active slot with `ota_1` selected for the next operation.
 
-![OTA Partitions](images/en-ota.jpg)
+![Two OTA metadata records, active boot slot and target partition controls](images/en-ota.png)
 
-### Load info
-
-Set partition table offset (default `0x8000`) and baud rate (default `460800`), then click **Read OTA info**. On success:
-
-- otadata dual copies: SEQ, CRC, valid/invalid
-- Active boot slot
-- Detected otadata offset and size
-
-### Actions
-
-| Category | Action | Notes |
-|----------|--------|-------|
-| Boot switch | Switch boot to the selected OTA partition | Rewrites otadata; takes effect after reset |
-| Partition I/O | Read / write the selected OTA partition | Write does **not** auto-switch the boot slot |
-| Dangerous | Erase otadata / erase selected OTA partition | Confirmation required; erasing otadata usually falls back to factory or default policy |
-
-Read-out example path: `{temp}/wheat-esp-tools/ota/ota_{n}-{timestamp}.bin`.
-
----
+Writing an application and switching the boot slot are separate actions. Check the new image before switching slots and resetting. Erasing `otadata` changes the boot selection information. Erasing an OTA app partition removes its image.
 
 ## NVS Partition
 
-Read, edit, and write back ESP NVS (Non-Volatile Storage) key-value data; also open a local image or generate a partition from CSV.
+Reading from the board locates NVS through the partition table. You can also open a local `.bin` image and filter by namespace, key or value.
 
-![NVS Partition](images/en-nvs.jpg)
+![NVS key-value list with display brightness changed from 78 to 85, pending write-back](images/en-nvs.png)
 
-### Read from device
+Edit non-binary values inline, mark entries for deletion, revert one row or reset all changes. Export a new `.bin` to keep a separate copy. Only data read from a device can be written back directly. Check the target offset, size and change count before confirming. Encrypted or empty partitions may yield no readable entries.
 
-1. Select a serial port; confirm partition table offset (default `0x8000`) and baud rate (default `460800`).
-2. Click **Read from device**: read the partition table, locate NVS offset/size, then read and parse key-values.
-3. The table shows namespace, key, type, and value.
+## Crash Analysis
 
-Placeholder offset/size defaults are `0x9000` / `0x6000` and are overwritten after a successful probe. Partition size must be a multiple of `0x1000`.
+Read the `coredump` partition or open a local dump. Load the `.elf` from **the exact build that produced the running firmware**. Check the ELF match indicator before following the backtrace to functions, files and line numbers. Inspect registers and tasks or export the report for further investigation.
 
-### Open local file
-
-Open a `.bin` NVS partition image and parse it without a device.
-
-### Generate from CSV
-
-Pick an ESP-IDF standard NVS CSV and generate a `.bin` image (not flashed automatically). Output goes to the system temp directory.
-
-### Edit and write back
-
-| Action | Description |
-|--------|-------------|
-| Edit value | Inline edit for non-binary entries |
-| Delete / restore | Mark for deletion; can undo |
-| Revert | Undo one row or all changes |
-| Export `.bin` | Rebuild binary from current edits |
-| Write to device | Only when source is **Read from device**; overwrites the NVS partition after confirmation |
-
-Before write-back, the dialog shows target offset, size, and entry count. Binary-type entries do not support inline edit yet.
-
-### Search and copy
-
-Filter by namespace, key, or value. Click an unmodified cell to copy.
-
-> Empty or encrypted partitions may yield no usable keys. Write-back overwrites the target NVS partition — confirm offset and size. Temp files live under `{temp}/wheat-esp-tools/nvs/`.
-
----
+![Crash report showing a LoadProhibited exception in display_task and its source location](images/en-crash.png)
 
 ## Bluetooth
 
-Scan nearby Bluetooth devices. This page does not require an ESP serial port. Two modes: **BLE advertisements** and **Classic Bluetooth** (Windows).
-
-![Bluetooth](images/en-ble.jpg)
-
 ### BLE advertisements
 
-1. Select **BLE** mode and click **Start scan**.
-2. Devices sort by RSSI descending; entries not seen for about 10 seconds are removed.
-3. **Stop scan** / **Clear list** end scanning or clear results.
+Click **Start Scanning** to list devices by signal strength. Combine filters for name, MAC address, service UUID, advertisement data and RSSI. Expand a device card to inspect manufacturer data, service data, raw advertisements and reception counts.
 
-Filters on the right can be combined:
+![Nearby BLE devices with Studio-S3 advertisement data and service UUIDs expanded](images/en-ble.png)
 
-| Filter | Description |
-|--------|-------------|
-| Name | Fuzzy match on advertisement name |
-| MAC | Bluetooth address |
-| UUID | Advertised service UUID |
-| Adv data | Hex fragment matching raw payload / manufacturer / service data |
-| RSSI floor | Slider, default about -100 dBm |
+### GATT communication
 
-Expand a row for manufacturer data, service UUIDs, service data, raw payload, advertisement count, and more.
+Click **Connect** on a device card to stop scanning and open its services. Depending on characteristic properties, you can read, write or subscribe to notifications. The sample peripheral exposes service `0x00FF` with message echo on `0xFF01` and counter updates on `0xFF02`. Other peripherals expose their own services and characteristics.
 
-> Scan and filter only — connection and GATT read/write are not supported.
+![GATT characteristic controls, counter notifications and a message echo](images/en-gatt.png)
 
-### Classic Bluetooth (Windows)
+### Classic Bluetooth
 
-Discover BR/EDR devices via the system device watcher. The list can show name, MAC, Class of Device, major class, paired/connected/authenticated state, and system-reported RSSI (some devices have none).
+On Windows, discover BR/EDR devices and filter by name, address, pairing or connection state. Device cards show their class and signal strength when Windows provides RSSI.
 
-Filters: name, MAC, paired only, connected only, RSSI floor. No connection or protocol-level I/O.
-
----
+![Classic Bluetooth scan with headphones, keyboard, laptop and pairing details](images/en-classic.png)
 
 ## Chip Pinout
 
-Interactive ESP32-family pin function diagrams. Data comes from Espressif datasheets; no device connection required.
+Available chips include ESP32, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6, ESP32-P4 and ESP32-S31.
 
-![Chip Pinout](images/en-pinout.jpg)
-
-### Supported chips
-
-| Chip | Package |
-|------|---------|
-| ESP32 | QFN-48 |
-| ESP32-S3 | QFN-56+1 |
-| ESP32-C3 | QFN-32+1 |
-| ESP32-C5 | QFN-40+1 |
-| ESP32-C6 | QFN-40+1 |
-| ESP32-P4 | QFN-104+1 (package/revision variants) |
-
-### Usage
-
-1. Select chip model and package.
-2. **Hover** a pin to preview details on the right; **click** to lock selection.
-3. Search by pin or function name (e.g. `GPIO15`, `UART`, `ADC`) to highlight matches.
-4. Click a category in the left legend to highlight all pins in that category.
-
-### Pin details
-
-- Function categories (GPIO, UART, SPI, ADC, …)
-- Boot / strapping notes
-- Levels before/after reset
-- IO MUX / LP IO MUX multiplexing
-- Analog functions (ADC, DAC, …)
+Choose the chip and package revision. Hover to preview a pin or click to lock the details. Search for `GPIO13`, `UART` or `ADC` to highlight matches. The side panel lists supply, reset state, IO MUX and analog functions.
 
 Select **Datasheet** next to the chip selector to open the official datasheet in your default browser. The datasheet follows the app language. For ESP32-P4, `v3.x` opens the series datasheet and `v1.x` opens the datasheet for chip revision v1.3. The footer shows the CPU, package, and pin count.
 
----
+![ESP32-S3 pinout with GPIO13 selected and its alternate functions displayed](images/en-pinout.png)
 
 ## Image Tools
 
-Convert common images to formats usable in embedded / LVGL projects. Pick a converter on the left, manage a batch in the center, set output options on the right.
+[Still images](#jpg-to-sjpg) · [GIF to EAF](#gif-to-eaf) · [EAF to GIF](#eaf-to-gif) · [MP4 to EAF](#mp4-to-eaf) · [GIF compression](#gif-compression)
+
+Choose a tool at the top, drop a batch of assets into the workspace and set output options on the right. The animation examples feature eight original cat expressions designed for a 360 × 360 circular display.
 
 ### JPG to SJPG
 
-![JPG to SJPG](images/en-jpg-to-sjpg.jpg)
+Load JPG, PNG, WebP or BMP images and resize them to fit your display. JPEG quality defaults to 90 and strips default to 16 pixels high. Export LVGL `.sjpg` files or C arrays in batches.
 
-Targets LVGL SJPG (magic `_SJPG__`, version V1.00), compatible with the official `jpg_to_sjpg.py` flow: slice by split height, then JPEG-compress each strip.
-
-| Item | Description |
-|------|-------------|
-| Input | JPG / PNG / WebP / BMP, batch supported |
-| Output | `.sjpg` binary or `.c` source array |
-| Output size | Original by default; width/height 1–4096, aspect lock optional |
-| JPEG quality | Default 90 (about 50–100) |
-| Split height | Default 16 px (about 8–64, step 8) |
-
-Flow: add images → tune parameters → batch convert → save one or all outputs.
+![Nine expression images with SJPG slice height, quality and output size settings](images/en-jpg-to-sjpg.png)
 
 ### GIF to EAF
 
-![GIF to EAF](images/en-gif-to-eaf.png)
+Encode GIFs as `.eaf` animations for `esp_lv_eaf_player`. Select a result to preview it or open an existing EAF file.
 
-Convert GIF to `.eaf` (compatible with `esp_lv_eaf_player`). Conversion runs natively in batch; preview decodes when you select an item.
+![Heart eyes in the GIF to EAF preview with encoding options](images/en-gif-to-eaf.png)
 
-| Item | Description |
-|------|-------------|
-| Input / output | GIF (batch) → `.eaf` |
-| Encoding | **JPEG** (default), RLE, RLE+Huffman |
-| Color depth | JPEG fixed 24-bit; RLE modes: 4 / 8 bit |
-| JPEG quality | Default 85 (11–100, JPEG only) |
-| Split height | Default 32; **0 = one full-frame strip** (often smaller for JPEG) |
-| Frame step | Keep N frames then drop 1; 0 = no skipping |
-| Similar-frame merge | Reuse payload for near-identical neighbors (default 1; 0 = exact only) |
-| Output size | GIF size by default; editable (scale to your panel) |
+| Option | Behavior |
+| --- | --- |
+| Encoding | JPEG uses 24-bit color. RLE and RLE + Huffman support 4-bit and 8-bit indexed color |
+| JPEG quality | Defaults to 85. Higher quality usually increases file size |
+| Strip height | Defaults to 32 pixels. Set to 0 for a single full-frame JPEG strip to reduce overhead |
+| Frame step | Keep N frames and skip one. Use 0 to keep all frames |
+| Similar frame merging | The default threshold is 1. Use 0 to reuse identical frames only |
 
-Split height, frame step, and similar-frame merge apply to all encodings; JPEG quality is JPEG-only. Encoding trade-offs: RLE is fast to decode with moderate size; RLE+Huffman is smaller but slightly slower; JPEG tunes quality vs size. Preview supports play/pause/loop and duration; open an existing `.eaf` anytime. Stop conversion and clear-all are supported.
+### EAF to GIF
 
-### EAF to GIF\n\nDecode .eaf back to animated GIF. EAF has no per-frame delay, so set an output FPS. Size, frame step, palette, and frame-diff options reuse the GIF compress encoder.\n\n| Item | Notes |\n|------|-------|\n| Input / output | .eaf (batch) → .gif |\n| Output FPS | Default 10 (EAF stores no delay) |\n| Other | Same size / frame-step / colors / dither / frame-diff / lossy controls as GIF Compress |\n\nFlow: add EAF → tune options → convert → preview and save.\n\n### GIF Compress
-![GIF Compress](images/en-gif-compress.png)
+EAF omits frame delays, so choose an output frame rate. The default is 10 FPS. Adjust size, palette, dithering and frame differencing, then check playback before saving.
 
-Batch-compress GIFs. Pipeline: **frame skip → resize → shared palette → frame differencing (dirty rect / merge identical delays)**; preview in the bottom panel, then save `.gif`.
+![Winking cat in the EAF to GIF preview](images/en-eaf-to-gif.png)
 
-| Item | Description |
-|------|-------------|
-| Input | `.gif`, batch supported |
-| Output | Compressed `.gif` |
-| Frame step N | Skip 1 frame every N frames; N=0 means no skipping |
-| Output size | Original by default; optional width/height with aspect lock |
-| Palette | 256 / 128 / 64 / 32 / 16 / 8 (default **64**) |
-| Dither | Off by default (smoother but may grow size) |
-| Frame diff | On by default; encode only changes vs previous frame |
-| Lossy | 0–200 (default **40**, gifsicle `--lossy` style): posterize + treat near-matching pixels as unchanged |
-| Delay | Keep per-frame delays, or use a fixed delay in ms |
+### MP4 to EAF
 
-For smaller files: raise lossy (80–150), colors 32/16, shrink size, skip more frames.
+Choose a short video, set the sampling rate and target resolution, then select the EAF encoding options. The star-eyed expression uses a sampling rate of 10 FPS.
 
-Flow: add GIFs → tune parameters → batch compress → preview and save selected or all.
+![Star-eyed expression with MP4 sampling controls and EAF preview](images/en-mp4-to-eaf.png)
 
----
+### GIF compression
+
+Reduce file size by resizing, skipping frames, sharing a palette or encoding frame differences. Defaults are 64 colors, dithering off, frame differencing on and a lossy setting of 40. Keep the original delays or use a fixed delay.
+
+![Smiling cat preview and GIF compression size comparison](images/en-gif-compress.png)
 
 ## Audio Tools
 
-Convert WAV to Ogg Opus (`.ogg`) commonly used on embedded devices. Layout matches Image Tools: pick a converter on the left, manage a batch in the center, set output options on the right, preview results at the bottom. Conversion runs in the frontend (`libopus-wasm`) — no local ffmpeg install required.
-
 ### WAV to OGG
-![WAV to OGG](images/en-wav-to-ogg.jpg)
 
-Convert PCM / IEEE Float WAV (including WAVE_FORMAT_EXTENSIBLE) to Ogg Opus.
+Convert PCM or IEEE Float WAV files to Ogg Opus in batches. Select a sound to inspect the waveform or listen to the result. Trim the duration and keep the input channels or choose mono or stereo. The built-in `libopus-wasm` encoder works without an FFmpeg installation.
 
-| Item | Description |
-|------|-------------|
-| Input | `.wav`, batch drop or system file dialog |
-| Output | `.ogg` (Opus) |
-| Codec | Conversion is **Opus** only for now; opening a file can detect Opus / Vorbis / FLAC |
-| Sample rate | 8000 / 12000 / 16000 / 24000 / 48000 Hz (default 16000) |
-| Bitrate | Target bitrate in kbps (default 16) |
-| Bit depth | Intermediate PCM quantization before Opus: 16 / 24 / 32 bit (default 16) |
-| Compression quality | Opus complexity 0–10 (default 10); mainly quality/CPU, almost no size change |
-| Channels | Mono by default; keep original or force stereo |
-| Trim duration | Full length by default; optional trim in seconds |
-| Frame size | 20 / 40 / 60 ms (default 60) |
+![Five notification sounds with waveforms, playback controls and Ogg Opus preview](images/en-wav-to-ogg.png)
 
-Flow: add WAV → tune parameters → batch convert → save one or all `.ogg` files. Bottom preview supports play/pause/loop; you can also open an existing `.ogg` / `.opus` / `.oga` and see the detected codec.
+| Parameter | Options |
+| --- | --- |
+| Sample rate | 8, 12, 16, 24 or 48 kHz. Default 16 kHz |
+| Target bitrate | Default 16 kbps |
+| Intermediate PCM bit depth | 16, 24 or 32 bits. Default 16 bits |
+| Encoder complexity | 0–10. Default 10 |
+| Frame duration | 20, 40 or 60 ms. Default 60 ms |
 
-> With `ffprobe`, `sample_rate` often shows 48000 (Opus decode clock), which is not the encoding rate you set. A `~` bitrate in preview is size-based and looks higher on short clips.
+Open `.ogg`, `.opus` or `.oga` for preview and codec detection. The app can identify Opus, Vorbis and FLAC. Conversion produces Opus. An external tool may report the Opus decoding clock of 48 kHz.
 
----
+## Font Tools
+
+Select a TTF or OTF file, enter the desired sizes, character ranges and extra symbols, then inspect the preview. Generate several sizes at once or import characters from an existing LVGL C font. C arrays support 1, 2, 4 or 8 bpp. Binary output supports 1, 2 or 4 bpp.
+
+![LVGL font settings with three output sizes and a control panel text preview](images/en-font.png)
 
 ## File Tools
 
-Pack a resource folder into an mmap-readable `.bin` (header + path table + payloads). This is not an Espressif SPIFFS / mkspiffs filesystem image. Pick a tool on the left, choose a folder in the main area, review the file list, then pack.
+### mmap asset packing
 
-### mmap assets pack
-![mmap assets pack](images/en-mmap-assets.png)
+Choose the asset root, review relative paths and sizes for images, audio and fonts, then pack them into an mmap `.bin` image. The firmware needs a reader for this indexed format.
 
-Recursively scan an assets root and build an mmap image suitable for partitions such as `assets`.
+![Asset folder, file list and packed mmap image details](images/en-mmap-assets.png)
 
-| Item | Description |
-|------|-------------|
-| Input | Assets folder (png / jpeg / gif / ogg / eaf / txt, etc.; subfolders become relative paths) |
-| Output | mmap-format `.bin` |
-| Path limit | Each relative path must be at most 31 characters |
-| index.json | Packed as-is if present; otherwise optionally auto-generated (`version` / `srmodels` / `text_font` / `emoji_collection`, …) |
-| Skipped | `config.json` |
+- Each relative path must fit in 31 UTF-8 bytes. The packer skips `config.json`.
+- An existing `index.json` is included. You can generate one if it is missing.
+- Preview names, sizes and offsets in the map table, or open an existing image to inspect its contents and extract `index.json`.
 
-Flow: choose or drop the assets root → review the file list and manifest options → pack to `.bin`. You can preview the map table (`name` / `size` / `offset`), preview or extract `index.json` from a `.bin`, or open a `.bin` to list packed files.
+## Settings and data directories
 
----
+Switch between English and Simplified Chinese, remember the window position and size, check for updates and clear cached files.
 
-## Terminal Output
+![Language selection, window preferences, cache management and updates](images/en-settings.png)
 
-The bottom area includes a global progress bar and xterm, used for:
+The working directory is `%TEMP%\wheat-esp-tools\`. The app preserves `firmware/` when clearing the cache. Copy any firmware and backups you need to keep into a permanent project directory.
 
-- Operation logs (flash / read / erase / merge / device info, etc.)
-- Live percent and phase text
-- Timestamped, color-leveled logs (`[YYYY-MM-DD HH:mm:ss]`)
+| Subdirectory | Contents |
+| --- | --- |
+| `firmware/` | Local images, merged files and full flash backups |
+| `partitions/` and `partition/` | Partition table backups and individual partition dumps |
+| `ota/` and `nvs/` | OTA data, NVS reads and exports |
 
-Do not close the app while flashing or reading. On failure, check port occupancy, drivers, wiring, and baud rate first; if full-chip reads drop packets, lower the baud rate and retry. Ctrl+C copies selected text in the terminal.
+## Build from source
 
----
+Install Node.js, Yarn, Rust and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Run the following commands in the repository root.
 
-## Data Directories
+```bash
+yarn install
+yarn tauri dev
+```
 
-### App working directory
-
-| Path | Contents |
-|------|----------|
-| `firmware/` | Merged firmware, full Flash read backups, local firmware library |
-
-### System temp (`{temp}/wheat-esp-tools/`)
-
-| Subdir | Contents |
-|--------|----------|
-| `partitions/` | Partition table read backups |
-| `partition/` | Single-partition dumps |
-| `nvs/` | NVS read, export, CSV generation |
-| `ota/` | OTA / otadata related backups |
-
----
-
-## Feature Status
-
-| Feature | Status |
-|---------|--------|
-| Multi-firmware flash / merge / export | Done |
-| ESP-IDF / PlatformIO config import | Done |
-| Parse flash address from filename | Done |
-| Full Flash erase / read | Done |
-| Partition CSV offset alignment | Done |
-| Read partition table from device + visualization | Done |
-| Per-partition read / write / erase | Done |
-| OTA I/O, boot slot switch, erase otadata | Done |
-| NVS read, edit, export, write-back, CSV generate | Done |
-| Recent projects / local firmware quick flash | Done |
-| BLE advertisement scan and multi-filter | Done |
-| Classic Bluetooth scan (Windows) | Done |
-| ESP32-family interactive pinout | Done |
-| JPG→SJPG / GIF→EAF / GIF compress | Done |
-| WAV→OGG (Opus) | Done |
-| mmap assets pack | Done |
-| Bluetooth connect and GATT | Not implemented |
-
----
+Use `yarn build` to check and build the frontend. Run `yarn tauri build` to produce desktop installers in `src-tauri/target/release/bundle/`.
 
 ## License
 
-This project is released under the [MIT License](./LICENSE).
+[MIT License](./LICENSE)

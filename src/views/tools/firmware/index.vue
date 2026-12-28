@@ -141,7 +141,7 @@ const { baudRate, spiMode, eraseBeforeFlash } = useFlashOptions();
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -155,9 +155,15 @@ const { baudRate, spiMode, eraseBeforeFlash } = useFlashOptions();
   background: rgba(56, 189, 248, 0.04);
 }
 
+.firmware-page :deep(.fw-item.is-pinned) {
+  border-color: rgba(250, 204, 21, 0.35);
+  background: rgba(250, 204, 21, 0.05);
+}
+
 .firmware-page :deep(.fw-item-main) {
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 
 .firmware-page :deep(.fw-item-title-row) {
@@ -187,9 +193,21 @@ const { baudRate, spiMode, eraseBeforeFlash } = useFlashOptions();
   white-space: nowrap;
 }
 
+.firmware-page :deep(.fw-item-note) {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 22px;
+  color: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .firmware-page :deep(.fw-item-actions) {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
   gap: 6px;
   flex-shrink: 0;
 }

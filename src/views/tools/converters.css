@@ -1,0 +1,58 @@
+/* A shared toolbar leaves the available width for previews and output options. */
+.converter-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 520px;
+  gap: 16px;
+  padding: 16px var(--gutter) var(--gutter);
+}
+.converter-page.split {
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 31vw, 390px);
+}
+.converter-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tool-list, .tool-item, .file-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tool-item {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--subtle);
+  font-weight: 500;
+  transition: color .16s, background .16s;
+}
+.tool-item:hover { background: #ffffff08; color: var(--text); }
+.tool-item.active { background: var(--tint); color: var(--accent); }
+.tool-icon { font-size: 17px; }
+.file-card {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.file-card-name {
+  max-width: 240px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text);
+}
+.file-card-done, .file-card-meta { color: var(--accent); }
+@media (max-width: 1100px) {
+  .converter-page { gap: 12px; padding: 12px 16px 16px; }
+  .tool-list { gap: 3px; }
+  .tool-item { padding: 8px; }
+}

@@ -2,9 +2,9 @@
   <div class="spi-mode">
     <a-tooltip v-if="!plain">
       <template #title>{{ t("firmware.spiMode") }}</template>
-      <a-segmented v-model:value="data" :options="options" />
+      <a-segmented v-model:value="data" :options="options" :disabled="disabled" />
     </a-tooltip>
-    <a-segmented v-else v-model:value="data" :options="options" />
+    <a-segmented v-else v-model:value="data" :options="options" :disabled="disabled" />
   </div>
 </template>
 
@@ -18,6 +18,7 @@ const props = defineProps<{
   modelValue: string;
   /** 由外部标签说明时，不包 tooltip */
   plain?: boolean;
+  disabled?: boolean;
 }>();
 const emit = defineEmits(["update:modelValue"]);
 

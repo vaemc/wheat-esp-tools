@@ -1,9 +1,8 @@
+import { readFlash, eraseRegion } from "@/utils/espflash";
 import { computed, nextTick, ref, watch } from "vue";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile } from "@tauri-apps/plugin-fs";
 import { nowMs } from "@/utils/datetime";
-import { runEsptoolReadFlash } from "@/utils/esptoolRead";
-import { runEsptoolEraseRegion } from "@/utils/esptoolErase";
 import {
   findCoredumpPartition,
   formatHexDisplay,
@@ -232,7 +231,7 @@ export function useCoredumpAnalyzer() {
     try {
       const { port, part } = await locateCoredumpPartition();
       const savePath = await joinTempWorkDir("coredump", `dump-${nowMs()}.bin`);
-      await runEsptoolReadFlash(
+      await readFlash(
         port,
         baudRate.value,
         formatHexForEsptool(part.offset),
@@ -251,7 +250,7 @@ export function useCoredumpAnalyzer() {
     loading.value = true;
     try {
       const { port, part } = await locateCoredumpPartition();
-      await runEsptoolEraseRegion(
+      await eraseRegion(
         port,
         baudRate.value,
         formatHexForEsptool(part.offset),

@@ -346,7 +346,7 @@ fn render_glyphs(
 ) -> Result<(Vec<Glyph>, i32, i32), String> {
     let n = pairs.len() as u32;
     let mut glyphs = Vec::with_capacity(pairs.len());
-    let report_every = (n / 40).max(1).min(200);
+    let report_every = (n / 40).clamp(1, 200);
 
     for (i, &(out_cp, src_cp)) in pairs.iter().enumerate() {
         let ch = match char::from_u32(src_cp) {
@@ -387,7 +387,7 @@ fn render_glyphs(
         });
 
         let cur = (i as u32) + 1;
-        if cur == 1 || cur == n || cur % report_every == 0 {
+        if cur == 1 || cur == n || cur.is_multiple_of(report_every) {
             let pct = 15.0 + (cur as f32 / n.max(1) as f32) * 70.0;
             emit_progress(
                 progress,
@@ -430,7 +430,7 @@ pub fn convert_lvgl_font(
     }
 
     let font_name = sanitize_font_name(&options.font_name);
-    let size = options.size.max(4).min(256);
+    let size = options.size.clamp(4, 256);
     let bpp = match options.bpp {
         1 | 2 | 4 | 8 => options.bpp,
         3 => return Err("BPP3_UNSUPPORTED".into()),

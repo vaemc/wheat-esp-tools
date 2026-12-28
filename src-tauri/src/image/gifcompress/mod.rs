@@ -399,7 +399,7 @@ where
     let imgs: Vec<&RgbaImage> = frames.into_iter().collect();
     let n_frames = imgs.len().max(1);
     // 最多采约 12 帧；像素再隔点取样，控制训练量
-    let frame_stride = ((n_frames + 11) / 12).max(1);
+    let frame_stride = n_frames.div_ceil(12).max(1);
     let mut sample: Vec<u8> = Vec::with_capacity(256 * 1024);
     for (fi, img) in imgs.iter().enumerate() {
         if fi % frame_stride != 0 && fi + 1 != n_frames {
@@ -407,7 +407,7 @@ where
         }
         let raw = img.as_raw();
         let px = raw.len() / 4;
-        let pix_stride = ((px / 12_000).max(1)).min(8);
+        let pix_stride = (px / 12_000).clamp(1, 8);
         for pix in raw.chunks_exact(4).step_by(pix_stride) {
             if pix[3] < 128 {
                 continue;
@@ -535,7 +535,7 @@ fn posterize_image(img: &mut RgbaImage, bits: u8) {
         return;
     }
     let shift = 8 - bits;
-    let mask = !(((1u8 << shift) - 1));
+    let mask = !((1u8 << shift) - 1);
     for p in img.pixels_mut() {
         p.0[0] &= mask;
         p.0[1] &= mask;
@@ -777,7 +777,6 @@ fn encode_gif_bytes(
 }
 
 /// 将 RGBA 帧序列编码为 GIF（抽帧 / 缩放 / 减色 / 帧差分）。
-
 pub fn encode_rgba_frames_to_gif(
 
     frames: Vec<(RgbaImage, u32)>,
@@ -1210,7 +1209,16 @@ fn load_rgba_dump(path: &Path) -> Result<(u32, u32, Vec<(RgbaImage, u32)>), Stri
 
         .ok_or_else(|| "RGBA dump 帧尺寸溢出".to_string())?;
 
-    let mut frames = Vec::with_capacity(frame_count as usize);
+    // Validate the advertised payload before allocating the frame table or pixels.
+    let expected = (frame_bytes as u64)
+        .checked_mul(u64::from(frame_count))
+        .and_then(|bytes| bytes.checked_add(header.len() as u64))
+        .ok_or("RGBA dump 总长度溢出")?;
+    if expected > file.metadata().map_err(|e| e.to_string())?.len() {
+        return Err("RGBA dump 数据不完整".into());
+    }
+    let mut frames = Vec::new();
+    frames.try_reserve_exact(frame_count as usize).map_err(|_| "RGBA dump 帧数过多")?;
 
     for i in 0..frame_count {
 
@@ -1237,7 +1245,6 @@ fn load_rgba_dump(path: &Path) -> Result<(u32, u32, Vec<(RgbaImage, u32)>), Stri
 
 
 /// 将前端写入的 RGBA dump（EAF 解码帧）编码为 GIF。
-
 pub fn encode_rgba_dump_to_gif(
 
     path: &str,
@@ -1362,6 +1369,19 @@ pub fn compress_gif(
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn rejects_truncated_dump_before_allocating_frames() {
+        let path = std::env::temp_dir().join(format!("wheat-truncated-{}.rgba", std::process::id()));
+        let mut header = RGBA_DUMP_MAGIC.to_vec();
+        for value in [1024u32, 1024, 1_000_000, 40] {
+            header.extend_from_slice(&value.to_le_bytes());
+        }
+        std::fs::write(&path, header).unwrap();
+        let result = load_rgba_dump(&path);
+        let _ = std::fs::remove_file(path);
+        assert_eq!(result.unwrap_err(), "RGBA dump 数据不完整");
+    }
 
     fn write_tiny_anim_gif(path: &Path) {
         let mut out = Vec::new();

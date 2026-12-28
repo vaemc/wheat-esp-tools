@@ -26,7 +26,7 @@
         :status="progressStatus"
         :show-info="false"
         size="small"
-        stroke-color="#3b82f6"
+        stroke-color="#548dff"
       />
     </div>
   </Transition>
@@ -91,13 +91,9 @@ const progressStatus = computed(() => {
 <style scoped>
 .espflash-progress {
   flex-shrink: 0;
-  padding: 8px 14px 6px;
-  background: linear-gradient(
-    180deg,
-    rgba(30, 41, 59, 0.95) 0%,
-    rgba(15, 23, 42, 0.98) 100%
-  );
-  border-top: 1px solid rgba(59, 130, 246, 0.25);
+  padding: 8px var(--gutter) 6px;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
 }
 
 .espflash-progress__meta {
@@ -115,8 +111,8 @@ const progressStatus = computed(() => {
   flex-shrink: 0;
   padding: 1px 8px;
   border-radius: 4px;
-  background: rgba(59, 130, 246, 0.22);
-  color: #93c5fd;
+  background: var(--tint);
+  color: var(--accent);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -133,7 +129,7 @@ const progressStatus = computed(() => {
 .espflash-progress__pct {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
-  color: #93c5fd;
+  color: var(--accent);
   font-weight: 600;
 }
 

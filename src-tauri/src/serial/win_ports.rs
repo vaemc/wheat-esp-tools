@@ -36,7 +36,7 @@ pub fn list_ports() -> io::Result<Vec<PortInfo>> {
             DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
         )
     }
-    .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+    .map_err(|e| io::Error::other(e.to_string()))?;
 
     if device_info_set == HDEVINFO::default() {
         return Ok(Vec::new());
@@ -47,14 +47,16 @@ pub fn list_ports() -> io::Result<Vec<PortInfo>> {
     let mut index = 0u32;
 
     loop {
-        let mut dev_info_data = SP_DEVINFO_DATA::default();
-        dev_info_data.cbSize = std::mem::size_of::<SP_DEVINFO_DATA>() as u32;
+        let mut dev_info_data = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
 
         let result = unsafe { SetupDiEnumDeviceInfo(device_info_set, index, &mut dev_info_data) };
         match result {
             Ok(()) => {}
             Err(e) if e.code() == ERROR_NO_MORE_ITEMS.to_hresult() => break,
-            Err(e) => return Err(io::Error::new(io::ErrorKind::Other, e.to_string())),
+            Err(e) => return Err(io::Error::other(e.to_string())),
         }
 
         let Some(port_name) = read_port_name(device_info_set, &dev_info_data) else {
@@ -177,7 +179,7 @@ fn read_registry_serial(
             1,
             0,
             DIREG_DEV,
-            KEY_READ.0 as u32,
+            KEY_READ.0,
         )
     }
     .ok()?;
@@ -208,7 +210,7 @@ fn read_port_name(device_info_set: HDEVINFO, dev_info_data: &SP_DEVINFO_DATA) ->
             1,
             0,
             DIREG_DEV,
-            KEY_READ.0 as u32,
+            KEY_READ.0,
         )
     }
     .ok()?;

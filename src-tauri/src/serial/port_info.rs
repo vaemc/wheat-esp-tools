@@ -58,7 +58,7 @@ pub fn list_ports_with_details() -> Result<Vec<SerialPortEntry>, String> {
             }
         }
 
-        return available_ports()
+        available_ports()
             .map(|list| {
                 list.into_iter()
                     .map(|port| {
@@ -78,7 +78,7 @@ pub fn list_ports_with_details() -> Result<Vec<SerialPortEntry>, String> {
                     })
                     .collect()
             })
-            .map_err(|e| format!("枚举串口失败: {e}"));
+            .map_err(|e| format!("枚举串口失败: {e}"))
     }
 
     #[cfg(not(windows))]

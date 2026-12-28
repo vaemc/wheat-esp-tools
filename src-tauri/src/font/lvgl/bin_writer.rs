@@ -18,7 +18,7 @@ pub struct BinFontMetrics {
 }
 
 fn align4(n: usize) -> usize {
-    if n % 4 == 0 {
+    if n.is_multiple_of(4) {
         n
     } else {
         n + 4 - (n % 4)
@@ -27,7 +27,7 @@ fn align4(n: usize) -> usize {
 
 fn pad4(buf: &mut Vec<u8>) {
     let n = align4(buf.len()) - buf.len();
-    buf.extend(std::iter::repeat(0u8).take(n));
+    buf.extend(std::iter::repeat_n(0u8, n));
 }
 
 fn unsigned_bits(val: i32) -> u8 {
@@ -159,7 +159,7 @@ fn compile_glyph(
         advance_bits as usize
     } + 2 * xy_bits as usize
         + 2 * wh_bits as usize;
-    let mut bw = BitWriter::with_capacity((header_bits + pixel_bits + 7) / 8 + 8);
+    let mut bw = BitWriter::with_capacity((header_bits + pixel_bits).div_ceil(8) + 8);
 
     if !monospaced {
         bw.write_bits(advance_px(g), advance_bits);
@@ -195,7 +195,7 @@ fn build_glyf_blobs(
             bpp,
         ));
         let written = (idx as u32) + 1;
-        if written == 1 || written == total || written % 200 == 0 {
+        if written == 1 || written == total || written.is_multiple_of(200) {
             on_progress(written, total.max(1));
         }
     }
@@ -205,15 +205,6 @@ fn build_glyf_blobs(
 fn glyf_payload_size(bin_data: &[Vec<u8>]) -> usize {
     const HEAD: usize = 8; // size + label
     align4(HEAD + bin_data.iter().map(|b| b.len()).sum::<usize>())
-}
-
-fn glyph_offset(bin_data: &[Vec<u8>], id: usize) -> u32 {
-    const HEAD: usize = 8;
-    let mut offset = HEAD;
-    for i in 0..id {
-        offset += bin_data[i].len();
-    }
-    offset as u32
 }
 
 fn write_head(
@@ -332,13 +323,14 @@ fn write_loca(bin_data: &[Vec<u8>], index_to_loc_format: u8) -> Vec<u8> {
     const HEAD_LEN: usize = 12;
     let count = bin_data.len() as u32;
     let mut body = Vec::with_capacity(bin_data.len() * if index_to_loc_format == 0 { 2 } else { 4 });
-    for id in 0..bin_data.len() {
-        let off = glyph_offset(bin_data, id);
+    let mut off = 8u32; // glyf header, including the table tag
+    for glyph in bin_data {
         if index_to_loc_format == 0 {
             push_u16_le(&mut body, off as u16);
         } else {
             push_u32_le(&mut body, off);
         }
+        off += glyph.len() as u32;
     }
     pad4(&mut body);
 
@@ -471,6 +463,15 @@ pub fn write_lvgl_bin(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn loca_tracks_reserved_and_variable_width_glyphs() {
+        let glyphs = [vec![], vec![1, 2, 3], vec![4, 5], vec![6]];
+        let short = write_loca(&glyphs, 0);
+        let long = write_loca(&glyphs, 1);
+        assert_eq!(&short[12..], &[8, 0, 8, 0, 11, 0, 13, 0]);
+        assert_eq!(&long[12..], &[8, 0, 0, 0, 8, 0, 0, 0, 11, 0, 0, 0, 13, 0, 0, 0]);
+    }
 
     #[test]
     fn bit_writer_msb() {

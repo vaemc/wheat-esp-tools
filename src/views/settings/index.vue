@@ -51,42 +51,20 @@ onMounted(async () => {
 }
 
 .settings-hero {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
   align-items: center;
-  text-align: center;
-  padding: 28px 16px 20px;
+  gap: 2px 16px;
+  max-width: 720px;
+  width: 100%;
+  margin-inline: auto;
+  padding: 6px 0;
 }
-
-.hero-logo {
-  width: 140px;
-  height: 140px;
-  border-radius: 28px;
-  object-fit: cover;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-}
-
-.hero-name {
-  margin: 14px 0 0;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  color: rgba(255, 255, 255, 0.92);
-  line-height: 1.3;
-}
-
-.hero-tagline {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.45);
-  line-height: 1.4;
-}
-
-.hero-version {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.32);
-}
+.hero-logo { grid-row: 1 / 3; width: 60px; height: 60px; border-radius: 15px; }
+.hero-name { margin: 0; font-size: 20px; font-weight: 650; color: var(--text); }
+.hero-tagline, .hero-version { margin: 0; font-size: 13px; color: var(--muted); }
+.hero-version { grid-column: 3; grid-row: 1 / 3; font-family: var(--mono); }
 
 .panel {
   background: rgba(0, 0, 0, 0.2);

@@ -1,6 +1,5 @@
+import { readFlash, type WriteFlashOptions } from "@/utils/espflash";
 import { readFile } from "@tauri-apps/plugin-fs";
-import type { WriteFlashOptions } from "@/utils/espflash";
-import { runEsptoolReadFlash } from "@/utils/esptoolRead";
 import {
   formatHexForEsptool,
   parsePartitionTableBinary,
@@ -20,7 +19,7 @@ export async function readPartitionTableFromDevice(
     "partitions",
     `pt-read-${Date.now()}.bin`
   );
-  await runEsptoolReadFlash(
+  await readFlash(
     port,
     baudRate,
     formatHexForEsptool(tableOffset),

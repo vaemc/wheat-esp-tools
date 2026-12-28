@@ -162,6 +162,33 @@ fn extract_psram(features: &[String]) -> String {
     String::new()
 }
 
+/// The end is exclusive. Keep it wide so a wrapping u32 cannot pass the capacity check.
+fn validate_range(offset: u32, size: u64, capacity: Option<u32>) -> Result<(), String> {
+    let limit = capacity.map_or(1u64 << 32, u64::from);
+    if size == 0 {
+        return Err("zero_size".into());
+    }
+    if u64::from(offset).saturating_add(size) > limit {
+        return Err(format!("offset_oob:{}:{size}", hex_addr(offset)));
+    }
+    Ok(())
+}
+
+/// Check the padded data before erasing anything. Preserve the caller's write order.
+fn validate_segments(segments: &[Segment], capacity: Option<u32>) -> Result<(), String> {
+    let mut ranges: Vec<_> = segments.iter().map(|s| (s.addr, s.data.len() as u64)).collect();
+    ranges.sort_unstable();
+    let mut previous_end = 0;
+    for (offset, size) in ranges {
+        validate_range(offset, size, capacity)?;
+        if u64::from(offset) < previous_end {
+            return Err(format!("segment_overlap:{}", hex_addr(offset)));
+        }
+        previous_end = u64::from(offset) + size;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn espflash_write_flash(
     window: WebviewWindow,
@@ -273,6 +300,7 @@ pub async fn espflash_write_flash(
                     if cancel.is_cancelled() {
                         return Err("cancelled".into());
                     }
+                    validate_segments(&segments, flasher.flash_size_bytes())?;
                     if args.erase_all {
                         // OpsSink 会推 eraseAllRunning(15%) / eraseAllDone(30%)
                         flasher.erase_flash(&mut sink).map_err(map_esp_error)?;
@@ -385,9 +413,7 @@ pub async fn espflash_read_flash(
                     s
                 };
 
-                if read_size == 0 {
-                    return Err("zero_size".into());
-                }
+                validate_range(offset, u64::from(read_size), flasher.flash_size_bytes())?;
 
                 if let Some(parent) = PathBuf::from(&args.save_path).parent() {
                     if !parent.as_os_str().is_empty() {
@@ -524,6 +550,7 @@ pub async fn espflash_erase_region(
             let mut sink = OpsSink::new(&emitter);
             let mut flasher = connect_flasher(&args.port, args.baud, before, after, &mut sink)?;
 
+            validate_range(offset, u64::from(size), flasher.flash_size_bytes())?;
             // 区域擦除同样只在开始前响应停止
             if cancel.is_cancelled() {
                 let _ = flasher.abort();
@@ -640,4 +667,30 @@ pub async fn espflash_merge_bin(
         })
     })
     .await
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+
+    fn segment(addr: u32) -> Segment {
+        Segment { addr, data: vec![0xff; 8] }
+    }
+
+    #[test]
+    fn detects_overlap_without_reordering_input() {
+        let adjacent = [segment(8), segment(0)];
+        assert!(validate_segments(&adjacent, Some(16)).is_ok());
+        assert_eq!(adjacent[0].addr, 8);
+        let error = validate_segments(&[segment(4), segment(0)], None).unwrap_err();
+        assert!(error.starts_with("segment_overlap:"));
+    }
+
+    #[test]
+    fn checks_capacity_and_address_space_before_io() {
+        assert!(validate_segments(&[segment(8)], Some(15)).is_err());
+        assert!(validate_range(u32::MAX, 1, None).is_ok());
+        assert!(validate_range(u32::MAX, 2, None).is_err());
+        assert!(validate_range(0, 0, Some(8)).is_err());
+    }
 }

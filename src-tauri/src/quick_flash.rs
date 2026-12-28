@@ -105,17 +105,13 @@ fn resolve_existing_bin(raw: &str) -> Option<PathBuf> {
         PathBuf::from(raw.trim().trim_matches('"')),
         PathBuf::from(&simplified),
     ];
-    for candidate in candidates {
-        if candidate
+    candidates.into_iter().find(|candidate| {
+        candidate
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("bin"))
             && candidate.is_file()
-        {
-            return Some(candidate);
-        }
-    }
-    None
+    })
 }
 
 fn normalize_bin_path(raw: &str) -> Option<String> {
@@ -150,12 +146,7 @@ fn resolve_existing_flasher_args(raw: &str) -> Option<PathBuf> {
         PathBuf::from(raw.trim().trim_matches('"')),
         PathBuf::from(&simplified),
     ];
-    for candidate in candidates {
-        if file_name_eq(&candidate, FLASHER_ARGS_NAME) && candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
+    candidates.into_iter().find(|path| file_name_eq(path, FLASHER_ARGS_NAME) && path.is_file())
 }
 
 fn normalize_flasher_args_path(raw: &str) -> Option<String> {
@@ -313,10 +304,11 @@ pub fn open_window(app: &AppHandle, path: String) -> Result<(), String> {
 
     let handle = app.clone();
     window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
-            if is_flash_only() && !main_was_shown() {
-                handle.exit(0);
-            }
+        if matches!(event, tauri::WindowEvent::Destroyed)
+            && is_flash_only()
+            && !main_was_shown()
+        {
+            handle.exit(0);
         }
     });
 

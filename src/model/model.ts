@@ -8,6 +8,7 @@ export interface FileInfo {
 
 export interface Firmware {
   size?: string;
+  bytes?: number;
   check: boolean;
   path: string;
   address: string;

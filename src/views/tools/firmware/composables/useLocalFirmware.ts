@@ -1,4 +1,7 @@
-import { computed, ref } from "vue";
+import { computed, onActivated, ref } from "vue";
+import { message } from "ant-design-vue";
+import { useI18n } from "vue-i18n";
+import { isTauri } from "@tauri-apps/api/core";
 import { formatBytes } from "@/utils/formatBytes";
 import {
   getFirmwareList,
@@ -12,7 +15,6 @@ export interface LocalFirmwareItem {
   key: string;
   path: string;
   title: string;
-  description: string;
   sizeLabel: string;
 }
 
@@ -28,12 +30,13 @@ async function toListItem(path: string): Promise<LocalFirmwareItem> {
     key: path,
     path,
     title: basename(path),
-    description: sizeLabel,
     sizeLabel,
   };
 }
 
 export function useLocalFirmware() {
+  const { t } = useI18n();
+  let generation = 0;
   const items = ref<LocalFirmwareItem[]>([]);
   const keyword = ref("");
   const loading = ref(true);
@@ -50,22 +53,36 @@ export function useLocalFirmware() {
   });
 
   async function refresh() {
+    const request = ++generation;
     loading.value = true;
     try {
-      firmwareDir.value = await getFirmwareDir();
-      const paths = await getFirmwareList();
-      items.value = await Promise.all(paths.map(toListItem));
+      const dir = await getFirmwareDir();
+      const paths = await getFirmwareList(dir);
+      const next = await Promise.all(paths.map(toListItem));
+      if (request === generation) {
+        firmwareDir.value = dir;
+        items.value = next;
+      }
+    } catch {
+      if (request === generation) message.error(t("workspace.listError"));
     } finally {
-      loading.value = false;
+      if (request === generation) loading.value = false;
     }
   }
 
   async function remove(path: string) {
-    await removeFile(path);
-    await refresh();
+    try {
+      await removeFile(path);
+      await refresh();
+    } catch {
+      message.error(t("workspace.removeError"));
+    }
   }
 
-  refresh();
+  onActivated(() => {
+    if (isTauri()) void refresh();
+    else loading.value = false;
+  });
 
   return {
     items,

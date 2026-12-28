@@ -1,10 +1,13 @@
+import i18n from "@/locales/i18n";
+import { message } from "ant-design-vue";
 import { defineStore } from "pinia";
 import { getSerialPortList } from "@/utils/common";
 import {
   EMPTY_DEVICE_INFO,
   fetchDeviceInfo,
+  reportEspflashError,
   type EspDeviceInfo,
-} from "@/utils/esptoolDevice";
+} from "@/utils/espflash";
 import { usePortStore } from "@/stores/port";
 
 export const useDeviceStore = defineStore("device", {
@@ -14,41 +17,40 @@ export const useDeviceStore = defineStore("device", {
     loadingPorts: false,
     loadingInfo: false,
     _infoGeneration: 0,
+    _portsGeneration: 0,
   }),
 
   actions: {
     async refreshPortList(pickDefault = false) {
       const portStore = usePortStore();
+      const request = ++this._portsGeneration;
       this.loadingPorts = true;
       try {
         const list = await getSerialPortList();
+        if (request !== this._portsGeneration) return;
         this.portOptions = list.map((item) => ({
           value: item,
           label: item,
         }));
 
-        if (portStore.selectedPort && !list.includes(portStore.selectedPort)) {
-          portStore.selectedPort = "";
+        const previous = portStore.selectedPort;
+        if (!list.includes(previous)) {
+          this.onPortChange(pickDefault ? list[0] ?? "" : "");
         }
-
-        if (pickDefault && !portStore.selectedPort && list.length > 0) {
-          portStore.selectedPort = list[0];
+      } catch {
+        if (request === this._portsGeneration) {
+          message.warning(i18n.global.t("workspace.portsError"));
         }
       } finally {
-        this.loadingPorts = false;
+        if (request === this._portsGeneration) this.loadingPorts = false;
       }
     },
 
     onPortChange(port: string) {
       usePortStore().selectedPort = port;
-      this.deviceInfo = { ...EMPTY_DEVICE_INFO };
       this._infoGeneration += 1;
-    },
-
-    clearPort() {
-      usePortStore().selectedPort = "";
+      this.loadingInfo = false;
       this.deviceInfo = { ...EMPTY_DEVICE_INFO };
-      this._infoGeneration += 1;
     },
 
     async refreshDeviceInfo() {
@@ -66,11 +68,12 @@ export const useDeviceStore = defineStore("device", {
           return;
         }
         this.deviceInfo = info;
-      } catch {
+      } catch (error) {
         if (generation !== this._infoGeneration) {
           return;
         }
         this.deviceInfo = { ...EMPTY_DEVICE_INFO };
+        reportEspflashError(error, "workspace.infoError");
       } finally {
         if (generation === this._infoGeneration) {
           this.loadingInfo = false;

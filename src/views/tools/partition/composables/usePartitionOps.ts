@@ -1,10 +1,8 @@
+import { eraseRegion, readFlash, writeFlash } from "@/utils/espflash";
 import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openFileInExplorer, getFileInfo } from "@/utils/common";
 import { nowMs } from "@/utils/datetime";
-import { runEsptoolEraseRegion } from "@/utils/esptoolErase";
-import { runEsptoolReadFlash } from "@/utils/esptoolRead";
-import { runEsptoolWriteFlash } from "@/utils/esptoolWrite";
 import {
   formatHexDisplay,
   formatHexForEsptool,
@@ -55,7 +53,7 @@ export function usePartitionOps() {
         "partition",
         `${safeFileStem(partition.name)}-${nowMs()}.bin`
       );
-      await runEsptoolReadFlash(
+      await readFlash(
         port,
         portBaud,
         formatHexForEsptool(partition.offset),
@@ -82,7 +80,7 @@ export function usePartitionOps() {
     busy.value = true;
     busyKey.value = key;
     try {
-      await runEsptoolEraseRegion(
+      await eraseRegion(
         port,
         portBaud,
         formatHexForEsptool(partition.offset),
@@ -122,7 +120,7 @@ export function usePartitionOps() {
     busy.value = true;
     busyKey.value = key;
     try {
-      await runEsptoolWriteFlash(
+      await writeFlash(
         port,
         portBaud,
         [{ offset: formatHexForEsptool(partition.offset), path: inputPath }],

@@ -5,7 +5,7 @@ pub fn pack_mono_from_gray(gray: &[u8], width: usize, rows: usize) -> Vec<u8> {
     if width == 0 || rows == 0 {
         return vec![0];
     }
-    let mut out = Vec::with_capacity((width * rows + 7) / 8);
+    let mut out = Vec::with_capacity((width * rows).div_ceil(8));
     let mut acc: u8 = 0;
     let mut bits: u32 = 0;
 
@@ -46,7 +46,7 @@ pub fn pack_gray_pixels(gray: &[u8], width: usize, rows: usize, bpp: u8) -> Vec<
     };
     let shift = 8 - bpp;
     let mask = (1u16 << bpp) - 1;
-    let mut out = Vec::with_capacity((width * rows * bpp as usize + 7) / 8);
+    let mut out = Vec::with_capacity((width * rows * bpp as usize).div_ceil(8));
     let mut acc: u32 = 0;
     let mut bits: u32 = 0;
 

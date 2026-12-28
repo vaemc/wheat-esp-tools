@@ -28,6 +28,7 @@ export function useImportToFlash() {
       config.flashFiles.map(async (item) => {
         try {
           const fileInfo = await getFileInfo(item.path);
+          item.bytes = fileInfo.len;
           item.size = formatBytes(fileInfo.len);
         } catch {
           item.size = "";

@@ -90,10 +90,10 @@ fn local_now_string() -> String {
         unsafe {
             GetLocalTime(st.as_mut_ptr());
             let st = st.assume_init();
-            return format!(
+            format!(
                 "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
                 st.year, st.month, st.day, st.hour, st.minute, st.second
-            );
+            )
         }
     }
     #[cfg(not(windows))]
@@ -192,7 +192,7 @@ pub fn write_lvgl_c(
             .ok_or_else(|| "位图偏移溢出，字形过多或过大".to_string())?;
 
         let written = (idx as u32) + 1;
-        if written == 1 || written == total || written % 200 == 0 {
+        if written == 1 || written == total || written.is_multiple_of(200) {
             on_progress(written, total.max(1));
         }
     }

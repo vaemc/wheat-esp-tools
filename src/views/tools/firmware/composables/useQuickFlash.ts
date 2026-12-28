@@ -1,4 +1,5 @@
-import { runEsptoolWriteFlash } from "@/utils/esptoolWrite";
+import { writeFlash } from "@/utils/espflash";
+import { confirmErase } from "@/utils/confirmErase";
 import { usePortStore } from "@/stores/port";
 import type { useFlashOptions } from "@/composables/useFlashOptions";
 
@@ -14,13 +15,17 @@ export function useQuickFlash(options: FlashOptions) {
       throw new Error("NO_PORT");
     }
 
-    await runEsptoolWriteFlash(
+    const eraseAll = options.eraseBeforeFlash.value;
+    if (eraseAll && !(await confirmErase(port, true))) return;
+    if (usePortStore().selectedPort !== port) throw new Error("NO_PORT");
+
+    await writeFlash(
       port,
       options.baudRate.value,
       [{ offset: "0x0", path }],
       {
         flashMode: options.spiMode.value,
-        eraseAll: options.eraseBeforeFlash.value,
+        eraseAll,
       }
     );
   }

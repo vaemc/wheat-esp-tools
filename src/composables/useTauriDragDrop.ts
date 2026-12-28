@@ -5,6 +5,7 @@ import {
   onMounted,
   ref,
 } from "vue";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 type DragDropPayload = { paths?: string[] };
@@ -23,44 +24,35 @@ export function useTauriDragDrop(handlers: {
   let cancelled = false;
 
   async function setup() {
-    try {
-      const offs = await Promise.all([
-        listen<DragDropPayload>("tauri://drag-drop", (event) => {
-          if (!active.value) {
-            return;
-          }
-          const paths = event.payload?.paths ?? [];
-          if (paths.length) {
-            handlers.onDrop?.(paths);
-          }
-        }),
-        listen("tauri://drag-enter", () => {
-          if (!active.value) {
-            return;
-          }
-          handlers.onEnter?.();
-        }),
-        listen("tauri://drag-leave", () => {
-          if (!active.value) {
-            return;
-          }
-          handlers.onLeave?.();
-        }),
-      ]);
-
-      if (cancelled) {
-        for (const off of offs) {
-          try {
-            off();
-          } catch {
-            /* noop */
-          }
+    if (!isTauri()) return;
+    const results = await Promise.allSettled([
+      listen<DragDropPayload>("tauri://drag-drop", (event) => {
+        if (!active.value) {
+          return;
         }
-        return;
-      }
-      unlisteners.push(...offs);
-    } catch {
-      /* browser / 非 Tauri 环境 */
+        const paths = event.payload?.paths ?? [];
+        if (paths.length) {
+          handlers.onDrop?.(paths);
+        }
+      }),
+      listen("tauri://drag-enter", () => {
+        if (!active.value) {
+          return;
+        }
+        handlers.onEnter?.();
+      }),
+      listen("tauri://drag-leave", () => {
+        if (!active.value) {
+          return;
+        }
+        handlers.onLeave?.();
+      }),
+    ]);
+    const failed = results.some((result) => result.status === "rejected");
+    for (const result of results) {
+      if (result.status !== "fulfilled") continue;
+      if (cancelled || failed) result.value();
+      else unlisteners.push(result.value);
     }
   }
 

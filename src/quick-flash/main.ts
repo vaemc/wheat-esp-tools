@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import i18n from "@/locales/i18n";
+import { formatEspflashErrorDetail, formatEspflashMessage } from "@/utils/espflash/events";
 
 interface PortEntry {
   portName: string;
@@ -22,41 +24,12 @@ interface LogPayload {
   params?: Record<string, string>;
 }
 
-const MSG: Record<string, string> = {
-  writeStarting: "准备烧录…",
-  openPort: "打开串口 {port}…",
-  connectingStub: "连接芯片并加载 stub…",
-  connectingRom: "连接芯片（ROM bootloader）…",
-  segmentInfo: "段 {addr} ← {path}（{bytes}）",
-  chipInfo: "芯片 {chip}，Flash {flash}",
-  writeInit: "写入 {addr}（共 {blocks} 块）",
-  writeProgress: "写入 {addr}：{current}/{total}",
-  writeVerifying: "校验 {addr}…",
-  writeSkipped: "跳过 {addr}（校验一致）",
-  writeSegmentDone: "完成 {addr}",
-  writeDone: "烧录完成",
-  writeBaudCapped: "原生 USB 烧录已限制波特率为 {baud}（原 {requested}）",
-  writeRetryBaud: "烧录超时，降速重试 {baud}…",
-  failed: "失败: {error}",
-  cancelled: "已停止",
-};
-
-const ERR: Record<string, string> = {
-  open_port_failed: "无法打开串口（可能被占用或已拔出）",
-  serial_error: "串口通信错误",
-  io_error: "串口通信错误",
-  serial_timeout: "设备响应超时，请检查连接后重试",
-  command_timeout: "设备响应超时，请检查连接后重试",
-  connect_failed: "无法连接芯片，请确认设备已进入下载模式（按住 BOOT 键上电/复位）",
-  stub_handshake_failed: "无法连接芯片，请确认设备已进入下载模式（按住 BOOT 键上电/复位）",
-  chip_detect_failed: "无法识别芯片型号",
-  flash_connect_failed: "无法连接 SPI Flash",
-  verify_failed: "烧录校验失败，请重试",
-  cancelled: "操作已停止",
-  read_file_failed: "读取固件文件失败",
-  empty_file: "固件文件为空",
-  ESPFLASH_BUSY: "串口正被占用",
-};
+const { t, locale } = i18n.global;
+document.documentElement.lang = locale.value === "en" ? "en" : "zh-CN";
+document.title = t("quickBin.title");
+document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
+  el.textContent = t("quickBin." + el.dataset.i18n);
+});
 
 const root = document.getElementById("app") as HTMLElement;
 const fileNameEl = document.getElementById("fileName") as HTMLElement;
@@ -87,23 +60,6 @@ function scheduleAutoClose() {
     closeTimer = null;
     void closeWindow();
   }, 3000);
-}
-
-function formatMsg(key: string, params: Record<string, string> = {}): string {
-  const tpl = MSG[key] || key;
-  return tpl.replace(/\{(\w+)\}/g, (_, name: string) => params[name] ?? "");
-}
-
-function formatError(raw: string): string {
-  const text = String(raw || "").trim();
-  const sep = text.indexOf(":");
-  const code = (sep >= 0 ? text.slice(0, sep) : text).trim();
-  const detail = sep >= 0 ? text.slice(sep + 1).trim() : "";
-  const mapped = ERR[code];
-  if (!mapped) {
-    return text || "烧录失败";
-  }
-  return detail ? `${mapped} (${detail})` : mapped;
 }
 
 function fileNameOf(path: string): string {
@@ -174,9 +130,14 @@ function renderPorts() {
   active?.scrollIntoView({ block: "nearest" });
 }
 
+let refreshingPorts = false;
+
 async function refreshPorts() {
+  if (refreshingPorts || busy) return;
+  refreshingPorts = true;
   try {
     const list = await invoke<PortEntry[]>("get_serial_port_details");
+    if (busy) return;
     const prev = ports[selectedIndex]?.portName;
     ports = list;
     if (list.length === 0) {
@@ -187,7 +148,9 @@ async function refreshPorts() {
     }
     renderPorts();
   } catch (err) {
-    appendLog(`刷新串口失败: ${String(err)}`, "error");
+    appendLog(`${t("quickBin.readPortsFailed")}: ${String(err)}`, "error");
+  } finally {
+    refreshingPorts = false;
   }
 }
 
@@ -196,14 +159,14 @@ async function startFlash(portName: string) {
     return;
   }
   if (!binPath) {
-    setStatus("没有可烧录的 BIN 文件", "error");
+    setStatus(t("quickBin.missingBin"), "error");
     return;
   }
   cancelAutoClose();
   busy = true;
   setPercent(0);
-  setStatus(`正在烧录到 ${portName}…`);
-  appendLog(`开始烧录 ${fileNameOf(binPath)} → ${portName} @ 0x0`);
+  setStatus(t("quickBin.flashing", { port: portName }));
+  appendLog(`${t("quickBin.start")} ${fileNameOf(binPath)} → ${portName} @ 0x0`);
   jobId = `quick-${Date.now().toString(36)}`;
   renderPorts();
 
@@ -222,8 +185,8 @@ async function startFlash(portName: string) {
       },
     });
     setPercent(100);
-    setStatus("烧录完成，3 秒后关闭", "ok");
-    appendLog("烧录完成", "ok");
+    setStatus(t("quickBin.done"), "ok");
+    appendLog(t("espflash.msg.writeDone"), "ok");
     scheduleAutoClose();
   } catch (err) {
     const raw =
@@ -231,8 +194,8 @@ async function startFlash(portName: string) {
         ? err
         : err instanceof Error
           ? err.message
-          : String(err ?? "烧录失败");
-    const message = formatError(raw);
+          : String(err ?? t("quickBin.failed"));
+    const message = formatEspflashErrorDetail(raw) || t("quickBin.failed");
     setStatus(message, raw.includes("cancelled") ? "idle" : "error");
     appendLog(message, raw.includes("cancelled") ? "info" : "error");
   } finally {
@@ -263,19 +226,19 @@ async function closeWindow() {
 function applyBinPath(path: string | null) {
   if (busy) {
     queuedBinPath = path;
-    appendLog("正在烧录，完成后载入新文件");
+    appendLog(t("quickBin.queued"));
     return;
   }
   cancelAutoClose();
   binPath = path || "";
-  fileNameEl.textContent = binPath ? fileNameOf(binPath) : "未指定文件";
+  fileNameEl.textContent = binPath ? fileNameOf(binPath) : t("quickBin.noFile");
   fileNameEl.title = binPath;
   if (binPath) {
-    appendLog(`已载入 ${binPath}`);
-    setStatus("选择串口后回车或点击即可烧录");
+    appendLog(t("quickBin.loaded", { path: binPath }));
+    setStatus(t("quickBin.ready"));
     setPercent(0);
   } else {
-    setStatus("没有可烧录的 BIN 文件", "error");
+    setStatus(t("quickBin.missingBin"), "error");
   }
 }
 
@@ -306,6 +269,7 @@ window.addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter") {
     event.preventDefault();
+    if (event.repeat) return;
     const port = ports[selectedIndex];
     if (port) {
       void startFlash(port.portName);
@@ -315,11 +279,9 @@ window.addEventListener("keydown", (event) => {
 
 async function boot() {
   root.focus();
-  const path = await invoke<string | null>("quick_flash_get_bin");
-  applyBinPath(path);
-  await refreshPorts();
-
+  let receivedFile = false;
   await listen<string>("quick-flash-bin", (event) => {
+    receivedFile = true;
     applyBinPath(event.payload);
   });
   await listen<ProgressPayload>("espflash_progress", (event) => {
@@ -328,14 +290,14 @@ async function boot() {
       return;
     }
     setPercent(payload.percent || 0);
-    setStatus(formatMsg(payload.messageKey, payload.params ?? {}));
+    setStatus(formatEspflashMessage(payload.messageKey, payload.params ?? {}));
   });
   await listen<LogPayload>("espflash_log", (event) => {
     const payload = event.payload;
     if (!jobId || payload.jobId !== jobId) {
       return;
     }
-    appendLog(formatMsg(payload.messageKey, payload.params ?? {}));
+    appendLog(formatEspflashMessage(payload.messageKey, payload.params ?? {}));
   });
 
   await getCurrentWindow().onCloseRequested(async () => {
@@ -349,11 +311,13 @@ async function boot() {
     }
   });
 
-  window.setInterval(() => {
-    if (!busy) {
-      void refreshPorts();
-    }
-  }, 1200);
+  const path = await invoke<string | null>("quick_flash_get_bin");
+  if (!receivedFile) applyBinPath(path);
+  await refreshPorts();
+  window.setInterval(refreshPorts, 1200);
 }
 
-void boot();
+void boot().catch((error) => {
+  setStatus(t("quickBin.initFailed"), "error");
+  appendLog(String(error), "error");
+});

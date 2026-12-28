@@ -1,8 +1,7 @@
+import { readFlash, writeFlash } from "@/utils/espflash";
 import { computed, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { nowMs } from "@/utils/datetime";
-import { runEsptoolReadFlash } from "@/utils/esptoolRead";
-import { runEsptoolWriteFlash } from "@/utils/esptoolWrite";
 import {
   findNvsPartition,
   formatHexDisplay,
@@ -199,7 +198,7 @@ export function useNvsReader() {
       const target = await locateNvsOnDevice(port);
       const savePath = await nvsTempPath(`nvs-${nowMs()}.bin`);
 
-      await runEsptoolReadFlash(
+      await readFlash(
         port,
         baudRate.value,
         formatHexForEsptool(target.offset),
@@ -362,7 +361,7 @@ export function useNvsReader() {
       }
 
       const offsetHex = formatHexForEsptool(target.offset);
-      await runEsptoolWriteFlash(
+      await writeFlash(
         port,
         baudRate.value,
         [{ offset: offsetHex, path: summary.save_path }],

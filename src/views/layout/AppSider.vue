@@ -1,9 +1,10 @@
 <template>
-  <aside class="app-sider">
+  <aside class="app-sider" :class="{ compact }">
     <div class="sider-brand">
       <button
         type="button"
         class="brand-logo-btn"
+        :aria-label="t('menu.appName')"
         @click="showSplash"
       >
         <img class="brand-logo" src="/logo.png" alt="" />
@@ -19,21 +20,24 @@
         v-for="group in menuGroups"
         :key="group.id"
         class="nav-group"
+        :class="{ system: group.id === 'system' }"
       >
-        <h2 class="nav-group-title">{{ t(group.titleKey) }}</h2>
+        <h2 v-if="group.id !== 'system'" class="nav-group-title">{{ t(group.titleKey) }}</h2>
         <ul class="nav-list">
           <li v-for="item in group.items" :key="item.name">
             <a
-              href="#"
+              :href="item.path"
+              :title="t(item.titleKey)"
               class="nav-item"
               :class="{ active: isActive(item.name) }"
               :aria-current="isActive(item.name) ? 'page' : undefined"
               @click.prevent="onSelect(item.name)"
             >
-              <span class="nav-icon" :data-icon="item.icon">
+              <span class="nav-icon">
                 <MenuIcon :name="item.icon" />
               </span>
               <span class="nav-label">{{ t(item.titleKey) }}</span>
+              <span v-if="item.name === 'settings' && version" class="version">v{{ version }}</span>
             </a>
           </li>
         </ul>
@@ -47,7 +51,8 @@ import MenuIcon from "@/components/icons/MenuIcon.vue";
 import { useAppSplash } from "@/composables/useAppSplash";
 import { useMenuNavigation } from "@/composables/useMenuNavigation";
 import { getMenuGroups } from "@/router/menu";
-import { computed } from "vue";
+import { onMounted, ref } from "vue";
+import { getVersion } from "@tauri-apps/api/app";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 
@@ -57,7 +62,12 @@ const { t } = useI18n();
 const { navigateTo } = useMenuNavigation();
 const { show: showSplash } = useAppSplash();
 
-const menuGroups = computed(() => getMenuGroups(router));
+defineProps<{ compact: boolean }>();
+const menuGroups = getMenuGroups(router);
+const version = ref("");
+onMounted(async () => {
+  version.value = await getVersion().catch(() => "");
+});
 
 function isActive(name: string) {
   return route.name === name;
@@ -70,206 +80,80 @@ function onSelect(name: string) {
 
 <style scoped>
 .app-sider {
-  --sider-bg: #0f1115;
-  --sider-border: rgba(255, 255, 255, 0.07);
-  --sider-text: rgba(255, 255, 255, 0.88);
-  --sider-muted: rgba(255, 255, 255, 0.42);
-  --sider-hover: rgba(255, 255, 255, 0.05);
-  --sider-active: rgba(56, 189, 248, 0.12);
-
   display: flex;
   flex-direction: column;
-  width: 220px;
-  height: 100vh;
-  flex-shrink: 0;
-  background:
-    radial-gradient(120% 60% at 0% 0%, rgba(56, 189, 248, 0.08), transparent 55%),
-    var(--sider-bg);
-  border-right: 1px solid var(--sider-border);
+  flex: 0 0 202px;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
   overflow: hidden;
-  user-select: none;
 }
-
 .sider-brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
-  padding: 16px 14px 14px;
-  border-bottom: 1px solid var(--sider-border);
+  height: 72px;
+  flex: none;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
 }
-
-.brand-logo-btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  cursor: pointer;
-  line-height: 0;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.brand-logo-btn:hover {
-  transform: scale(1.04);
-}
-
-.brand-logo-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
-}
-
-.brand-logo {
-  width: 45px;
-  height: 45px;
-  border-radius: 10px;
-  object-fit: cover;
-  display: block;
-}
-
-.brand-text {
-  min-width: 0;
-}
-
-.brand-name {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.25;
-  color: var(--sider-text);
-}
-
-.brand-tagline {
-  margin-top: 2px;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--sider-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+.brand-logo-btn { border: 0; background: none; border-radius: 11px; }
+.brand-logo { display: block; width: 38px; height: 38px; border-radius: 11px; }
+.brand-name { font-size: 15px; font-weight: 650; color: var(--text); }
+.brand-tagline { font-size: 11px; color: var(--muted); letter-spacing: .06em; }
 .sider-nav {
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding: 10px 10px 12px;
-}
-
-.nav-group + .nav-group {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.nav-group-title {
-  margin: 0 0 6px;
-  padding: 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--sider-muted);
-  line-height: 1.4;
-}
-
-.nav-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  flex: 1;
+  overflow: auto;
+  padding: 20px 12px 12px;
+  gap: clamp(14px, 2.6vh, 28px);
 }
-
+.nav-group-title {
+  margin: 0 12px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.nav-list { display: grid; gap: 3px; margin: 0; list-style: none; }
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  margin: 0;
-  padding: 8px 8px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.72);
-  cursor: pointer;
-  text-align: left;
+  padding: 0 9px;
+  height: clamp(34px, 4.6vh, 42px);
+  border-radius: 8px;
+  color: var(--subtle);
   text-decoration: none;
+  transition: background .15s, color .15s;
+}
+.nav-item:hover { color: var(--text); background: #ffffff08; }
+.nav-item.active { background: var(--tint); color: var(--accent); font-weight: 600; }
+.nav-item.active::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+  margin-left: auto;
+}
+.nav-icon :deep(svg) {
   box-sizing: border-box;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.nav-item:hover {
-  background: var(--sider-hover);
-  color: var(--sider-text);
-}
-
-.nav-item:focus-visible {
-  outline: none;
-  border-color: rgba(56, 189, 248, 0.45);
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.18);
-}
-
-.nav-item.active {
-  background: var(--sider-active);
-  border-color: rgba(56, 189, 248, 0.22);
-  color: #e0f2fe;
-  box-shadow: inset 2px 0 0 #38bdf8;
-}
-
-.nav-icon {
-  --icon-tint: rgba(255, 255, 255, 0.06);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
-  flex-shrink: 0;
-  border-radius: 7px;
-  background: var(--icon-tint);
-  font-size: 15px;
-  transition: filter 0.15s ease, box-shadow 0.15s ease;
+  padding: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  stroke-width: 1.8;
 }
-
-.nav-icon[data-icon="flash"] { --icon-tint: rgba(250, 173, 20, 0.14); }
-.nav-icon[data-icon="firmware"] { --icon-tint: rgba(54, 207, 201, 0.14); }
-.nav-icon[data-icon="partition"] { --icon-tint: rgba(105, 177, 255, 0.14); }
-.nav-icon[data-icon="ota"] { --icon-tint: rgba(64, 169, 255, 0.14); }
-.nav-icon[data-icon="nvs"] { --icon-tint: rgba(255, 197, 61, 0.14); }
-.nav-icon[data-icon="crash"] { --icon-tint: rgba(255, 77, 79, 0.16); }
-.nav-icon[data-icon="ble"] { --icon-tint: rgba(64, 150, 255, 0.14); }
-.nav-icon[data-icon="pinout"] { --icon-tint: rgba(149, 222, 100, 0.14); }
-.nav-icon[data-icon="image"] { --icon-tint: rgba(255, 133, 192, 0.14); }
-.nav-icon[data-icon="audio"] { --icon-tint: rgba(54, 207, 201, 0.14); }
-.nav-icon[data-icon="font"] { --icon-tint: rgba(250, 173, 20, 0.14); }
-.nav-icon[data-icon="file"] { --icon-tint: rgba(149, 222, 100, 0.14); }
-.nav-icon[data-icon="settings"] { --icon-tint: rgba(140, 140, 140, 0.18); }
-
-.nav-item:hover .nav-icon {
-  filter: brightness(1.12);
-}
-
-.nav-item.active .nav-icon {
-  filter: brightness(1.2);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
-.nav-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.nav-label { font-size: 13px; }
+.system { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.version { margin-left: auto; color: var(--muted); font: 11px var(--mono); }
+.compact { flex-basis: 68px; }
+.compact :is(.brand-text, .nav-group-title, .nav-label, .version),
+.compact .nav-item::after { display: none; }
+.compact .sider-brand, .compact .nav-item { justify-content: center; padding: 0; }
+.compact .nav-group + .nav-group { border-top: 1px solid var(--line); padding-top: 12px; }
+.compact .sider-nav { gap: 12px; }
 </style>

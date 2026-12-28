@@ -31,7 +31,7 @@ function loadVideo(src: string, signal?: AbortSignal): Promise<HTMLVideoElement>
     video.crossOrigin = "anonymous";
 
     const cleanup = () => {
-      video.removeEventListener("loadedmetadata", onMeta);
+      video.removeEventListener("loadeddata", onFirstFrame);
       video.removeEventListener("error", onError);
       signal?.removeEventListener("abort", onAbort);
     };
@@ -41,7 +41,7 @@ function loadVideo(src: string, signal?: AbortSignal): Promise<HTMLVideoElement>
       reject(new DOMException("Aborted", "AbortError"));
     };
 
-    const onMeta = () => {
+    const onFirstFrame = () => {
       cleanup();
       if (!Number.isFinite(video.duration) || video.duration <= 0) {
         reject(new Error("无法读取视频时长"));
@@ -64,7 +64,8 @@ function loadVideo(src: string, signal?: AbortSignal): Promise<HTMLVideoElement>
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
-    video.addEventListener("loadedmetadata", onMeta);
+    // At t=0 seekVideo skips seeking. Metadata alone does not make the frame drawable.
+    video.addEventListener("loadeddata", onFirstFrame);
     video.addEventListener("error", onError);
     video.src = src;
   });

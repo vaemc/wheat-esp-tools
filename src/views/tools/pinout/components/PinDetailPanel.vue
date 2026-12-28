@@ -11,7 +11,7 @@ const { focusedPin } = storeToRefs(store);
 
 const categories = computed(() => {
   if (!focusedPin.value) return [];
-  return CATEGORIES.filter((c) => c.match(focusedPin.value!)).map((c) => c);
+  return CATEGORIES.filter((c) => c.match(focusedPin.value!));
 });
 
 const isHovering = computed(() => store.hoveredPin !== null);
@@ -70,9 +70,9 @@ const isHovering = computed(() => store.hoveredPin !== null);
             :key="c.id"
             class="chip"
             :style="{ background: c.color, color: c.textColor }"
-            :title="c.description"
+            :title="t('pinout.categories.' + c.id + '.description')"
           >
-            {{ c.label }}
+            {{ t('pinout.categories.' + c.id + '.label') }}
           </span>
         </div>
       </section>

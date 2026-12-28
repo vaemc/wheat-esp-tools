@@ -135,7 +135,7 @@ mod win {
         let value = props.Lookup(&HSTRING::from(key)).ok()?;
         let prop: IPropertyValue = value.cast().ok()?;
         match prop.Type().ok()? {
-            PropertyType::Int16 => prop.GetInt16().ok().map(i16::from),
+            PropertyType::Int16 => prop.GetInt16().ok(),
             PropertyType::Int32 => prop
                 .GetInt32()
                 .ok()

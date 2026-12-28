@@ -79,15 +79,10 @@ export function useDeviceInfoDisplay() {
     allItems.value.filter((item) => item.primary)
   );
 
-  const extraItems = computed(() =>
-    allItems.value.filter((item) => !item.primary)
-  );
-
   return {
     store,
     selectedPort,
     allItems,
     primaryItems,
-    extraItems,
   };
 }

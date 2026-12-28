@@ -26,15 +26,9 @@ export async function getSerialPortDetails() {
   return (await invoke("get_serial_port_details")) as SerialPortDetail[];
 }
 
-export async function getCurrentDir() {
-  return (await invoke("get_current_dir")) as string;
-}
-
-export async function getFirmwareList() {
-  const { getFirmwareDir } = await import("@/utils/tempWorkDir");
-  const dir = await getFirmwareDir();
-  const fileList = await readDir(dir);
-  return Promise.all(fileList.map((item) => join(dir, item.name)));
+export async function getFirmwareList(dir: string) {
+  const entries = await readDir(dir);
+  return Promise.all(entries.filter((entry) => entry.isFile).map((entry) => join(dir, entry.name)));
 }
 
 export async function getIDFArgsConfig(path: string) {

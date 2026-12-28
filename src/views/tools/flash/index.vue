@@ -1,98 +1,129 @@
 <template>
   <div class="flash-page">
-    <section class="flash-toolbar">
+    <div class="firmware-workspace">
+      <section class="flash-panel queue-panel" :class="{ dragging }">
+        <header class="flash-head">
+          <FolderOpenOutlined />
+          <h2>{{ t("workspace.queue") }}</h2>
+          <span class="count">{{ firmwareList.length }}</span>
+          <a-button class="add-btn" :disabled="busy" @click="browse">
+            <template #icon><PlusOutlined /></template>
+            {{ t("workspace.add") }}
+          </a-button>
+        </header>
+        <button v-if="!firmwareList.length" type="button" class="drop-area" :disabled="busy" @click="browse">
+          <ChipArtwork />
+          <strong>{{ t("workspace.drop") }}</strong>
+          <span class="formats">.bin <i /> flasher_args.json <i /> idedata.json</span>
+          <span class="browse"><UploadOutlined /> {{ t("workspace.browse") }}</span>
+          <span class="file-example">{{ t("workspace.example") }}</span>
+        </button>
+        <div v-else class="table-area">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <a-checkbox
+                    :checked="selected.length === firmwareList.length"
+                    :indeterminate="selected.length > 0 && selected.length < firmwareList.length"
+                    :disabled="busy"
+                    :aria-label="t('flash.select')"
+                    @change="toggleAll"
+                  />
+                </th>
+                <th>{{ t("flash.path") }}</th>
+                <th class="address-col">{{ t("flash.address") }}</th>
+                <th class="size-col">{{ t("flash.size") }}</th>
+                <th>{{ t("flash.action") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(file, index) in firmwareList" :key="index">
+                <td><a-checkbox v-model:checked="file.check" :disabled="busy" :aria-label="file.path" /></td>
+                <td :title="file.path" @dblclick="revealFirmwarePath(file.path)">
+                  <div class="file-cell">
+                    <span class="bin-icon" :style="{ color: segmentColor(index) }">
+                      <FileOutlined />
+                    </span>
+                    <div class="file-text">
+                      <b>{{ basename(file.path) }}</b>
+                      <span class="path">{{ file.path }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td class="address-cell">
+                  <a-input
+                    v-model:value="file.address"
+                    :aria-label="t('flash.address')"
+                    :disabled="busy"
+                    :status="validAddress(file.address) ? undefined : 'error'"
+                    placeholder="0x…"
+                  />
+                </td>
+                <td class="file-size">{{ file.size || "—" }}</td>
+                <td>
+                  <button class="icon-button" :disabled="busy" :title="t('flash.flashRow')" @click="flash([file])">
+                    <ThunderboltOutlined />
+                  </button>
+                  <button class="icon-button remove" :disabled="busy" :title="t('flash.remove')" @click="firmwareList.splice(index, 1)">
+                    <DeleteOutlined />
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="dragging" class="drop-overlay">{{ t("common.upload.dropHere") }}</div>
+        <footer class="queue-footer">
+          <span>{{ t("workspace.count", { n: selected.length }) }}</span>
+          <a-button :disabled="busy || !selected.length" :loading="exporting" @click="exportAll">
+            <template #icon><ExportOutlined /></template>
+            {{ t("flash.export") }}
+          </a-button>
+          <a-button :disabled="busy || !selected.length" @click="merge">
+            <template #icon><MergeCellsOutlined /></template>
+            {{ t("flash.merge") }}
+          </a-button>
+        </footer>
+      </section>
+      <FlashMap v-if="firmwareList.length" :files="firmwareList" />
+    </div>
+
+    <section class="flash-panel settings-panel">
+      <header class="flash-head">
+        <ControlOutlined />
+        <h2>{{ t("workspace.options") }}</h2>
+      </header>
       <FlashOptionsBar
         v-model:baud-rate="selectedBaud"
         v-model:spi-mode="selectedMode"
         v-model:erase-before-flash="eraseChecked"
-      >
-        <template #actions>
-          <a-button :disabled="busy" :loading="busy" @click="runEraseFlash">
-            {{ $t("flash.eraseAllFlash") }}
-          </a-button>
-          <a-button :disabled="busy" :loading="busy" @click="runReadFlash">
-            {{ $t("flash.readFlash") }}
-          </a-button>
-        </template>
-      </FlashOptionsBar>
-    </section>
-
-    <Upload
-      :title="$t('flash.dropTitle')"
-      :subtitle="$t('flash.dropSubtitle')"
-      @open="uploadHandle"
-      @drop="uploadHandle"
-      :isDirectory="false"
-      :isMultiple="true"
-      :filters="uploadFilters"
-    />
-    <a-table
-      style="margin: 5px 0"
-      :bordered="true"
-      :pagination="false"
-      :dataSource="firmwareList"
-      :columns="columns"
-      size="small"
-      class="scroll"
-    >
-      <template #headerCell="{ column }">
-        <template v-if="column.key === 'check'">
-          <a-checkbox
-            v-model:checked="flashCheckOption.selectAll"
-            :indeterminate="flashCheckOption.indeterminate"
-            @change="flashCheckAllChange"
-          />
-        </template>
-      </template>
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'check'">
-          <a-checkbox v-model:checked="record.check" />
-        </template>
-        <template v-if="column.key === 'address'">
-          <a-input
-            :bordered="false"
-            v-model:value="record.address"
-            :class="{
-              'address-input--alert': highlightedAddressPaths.has(record.path),
-            }"
-            @animationend="clearAddressHighlight(record.path)"
-          />
-        </template>
-        <template v-if="column.key === 'action'">
-          <span class="flash-row-actions">
-            <a
-              :class="{ 'is-disabled': busy }"
-              @click="!busy && flashFirmwareBtn(record)"
-            >
-              {{ $t("flash.flashRow") }}
-            </a>
-            <span class="flash-row-actions__sep" aria-hidden="true">|</span>
-            <a
-              :class="{ 'is-disabled': busy }"
-              @click="!busy && removeFirmwareBtn(record)"
-            >
-              {{ $t("flash.remove") }}
-            </a>
-          </span>
-        </template>
-      </template>
-    </a-table>
-    <section class="flash-footer">
-      <a-button block :disabled="busy" :loading="exporting" @click="exportAll">
-        {{ $t("flash.export") }}
-      </a-button>
-      <a-button block :disabled="busy" @click="handle(merge)">
-        {{ $t("flash.merge") }}
-      </a-button>
-      <a-button
-        block
-        type="primary"
         :disabled="busy"
-        :loading="flashing"
-        @click="handle(flash)"
-      >
-        {{ $t("flash.flash") }}
-      </a-button>
+        vertical
+      />
+      <div class="flash-actions">
+        <a-button
+          type="primary"
+          :disabled="busy"
+          :danger="eraseChecked"
+          :loading="flashing"
+          block
+          @click="flash(selected)"
+        >
+          <template #icon><ThunderboltFilled /></template>
+          {{ t(eraseChecked ? "workspace.eraseWrite" : "workspace.start") }}
+        </a-button>
+        <div class="flash-quick">
+          <a-button :disabled="busy" :loading="quickAction === 'read'" @click="runQuickAction('read')">
+            <template #icon><DownloadOutlined /></template>
+            {{ t("flash.readFlash") }}
+          </a-button>
+          <a-button :disabled="busy" class="erase" :loading="quickAction === 'erase'" @click="runQuickAction('erase')">
+            <template #icon><ClearOutlined /></template>
+            {{ t("flash.eraseAllFlash") }}
+          </a-button>
+        </div>
+      </div>
     </section>
 
     <a-modal
@@ -101,6 +132,10 @@
       :ok-text="$t('flash.mergeNameOk')"
       :cancel-text="$t('flash.mergeNameCancel')"
       :confirm-loading="merging"
+      :closable="!merging"
+      :mask-closable="!merging"
+      :keyboard="!merging"
+      :cancel-button-props="{ disabled: merging }"
       destroy-on-close
       @ok="confirmMerge"
     >
@@ -115,21 +150,26 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import FlashOptionsBar from "@/components/FlashOptionsBar.vue";
-import Upload from "@/components/Upload.vue";
-import { Firmware } from "@/model/model";
-import i18n from "@/locales/i18n";
-import {
-  getCurrentDir,
-  getFileInfo,
-  openDirectoryInExplorer,
-  openFileInExplorer,
-} from "@/utils/common";
-import { mergeBin, reportEspflashError } from "@/utils/espflash";
-import { runEsptoolWriteFlash } from "@/utils/esptoolWrite";
-import { useFlashOptions } from "@/composables/useFlashOptions";
+import { computed, onActivated, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { message } from "ant-design-vue";
+import { confirmErase } from "@/utils/confirmErase";
+import {
+  ClearOutlined, ControlOutlined, DeleteOutlined, DownloadOutlined, ExportOutlined,
+  FileOutlined, FolderOpenOutlined, MergeCellsOutlined, PlusOutlined, ThunderboltFilled,
+  ThunderboltOutlined, UploadOutlined,
+} from "@ant-design/icons-vue";
+import { open } from "@tauri-apps/plugin-dialog";
+import FlashOptionsBar from "@/components/FlashOptionsBar.vue";
+import { isTauri } from "@tauri-apps/api/core";
+import FlashMap from "./FlashMap.vue";
+import ChipArtwork from "./ChipArtwork.vue";
+import type { Firmware } from "@/model/model";
+import { getFileInfo, openDirectoryInExplorer, openFileInExplorer } from "@/utils/common";
+import { mergeBin, writeFlash, reportEspflashError } from "@/utils/espflash";
+import { useFlashOptions } from "@/composables/useFlashOptions";
+import { useTauriDragDrop } from "@/composables/useTauriDragDrop";
+import { addressFromFile, validAddress, segmentColor } from "./firmwareInput";
 import { formatCompactTimestamp } from "@/utils/datetime";
 import { formatBytes } from "@/utils/formatBytes";
 import { storeToRefs } from "pinia";
@@ -140,13 +180,10 @@ import { useEspflashStore } from "@/stores/espflash";
 import { useImportToFlash } from "@/views/tools/firmware/composables/useImportToFlash";
 import { useFlashQuickActions } from "./composables/useFlashQuickActions";
 import { exportFirmwareFilesToDir } from "./composables/useExportFirmware";
-import { CONFIG_FILENAMES } from "@/utils/path";
+import { basename, CONFIG_FILENAMES } from "@/utils/path";
 
-const uploadFilters = [
-  { name: "Firmware / Config", extensions: ["bin", "json"] },
-  { name: "All", extensions: ["*"] },
-];
-
+const { t } = useI18n();
+const portStore = usePortStore();
 const store = useToolsStore();
 const historyStore = useHistoryStore();
 const espflashStore = useEspflashStore();
@@ -159,180 +196,122 @@ const { eraseFlash, readFlash } = useFlashQuickActions(selectedBaud);
 const { applyFlashConfig } = useImportToFlash();
 
 const { firmwareList } = storeToRefs(store);
-const flashCheckOption = ref({ indeterminate: false, selectAll: false });
-const currentDir = ref("");
+const selected = computed(() => firmwareList.value.filter((file) => file.check));
+const dragging = ref(false);
+const importing = ref(false);
+const quickAction = ref<"read" | "erase" | null>(null);
 const exporting = ref(false);
 const flashing = ref(false);
 const mergeModalOpen = ref(false);
 const mergeFileName = ref("");
 const merging = ref(false);
-const highlightedAddressPaths = ref(new Set<string>());
-const busy = computed(
-  () =>
-    flashing.value ||
-    exporting.value ||
-    merging.value ||
-    espflashStore.busy
+const busy = computed(() =>
+  Boolean(quickAction.value || flashing.value || exporting.value || merging.value ||
+    importing.value || espflashStore.busy)
 );
 
-function highlightEmptyAddresses(items: Firmware[]) {
-  const paths = items
-    .filter((x) => x.address === "")
-    .map((x) => x.path);
-  if (paths.length === 0) {
-    return;
+// Older persisted queues only stored rounded display sizes. Refresh metadata on return.
+let metadataRequest = 0;
+onActivated(() => {
+  if (!isTauri()) return;
+  const request = ++metadataRequest;
+  for (const file of firmwareList.value) {
+    void getFileInfo(file.path).then(
+      (info) => {
+        if (request !== metadataRequest) return;
+        file.bytes = info.isFile ? info.len : undefined;
+        file.size = info.isFile ? formatBytes(info.len) : "";
+      },
+      () => {
+        if (request !== metadataRequest) return;
+        file.bytes = undefined;
+        file.size = "";
+      }
+    );
   }
-  // 先清空再赋值，确保重复触发时能重新播动画
-  highlightedAddressPaths.value = new Set();
-  requestAnimationFrame(() => {
-    highlightedAddressPaths.value = new Set(paths);
-  });
-}
+});
 
-function clearAddressHighlight(path: string) {
-  if (!highlightedAddressPaths.value.has(path)) {
-    return;
-  }
-  const next = new Set(highlightedAddressPaths.value);
-  next.delete(path);
-  highlightedAddressPaths.value = next;
+function toggleAll() {
+  const check = selected.value.length !== firmwareList.value.length;
+  for (const file of firmwareList.value) file.check = check;
 }
 
 async function revealFirmwarePath(path: string) {
   try {
     await getFileInfo(path);
+    await openFileInExplorer(path);
   } catch {
-    message.warning(i18n.global.t("flash.dialog.pathNotFound"));
-    return;
+    message.warning(t("flash.dialog.pathNotFound"));
   }
-  await openFileInExplorer(path);
 }
 
-const columns = ref([
-  {
-    title: i18n.global.t("flash.select"),
-    dataIndex: "check",
-    key: "check",
-    width: 35,
-  },
-  {
-    title: i18n.global.t("flash.path"),
-    dataIndex: "path",
-    key: "path",
-    ellipsis: true,
-    customCell: (record: Firmware) => ({
-      style: { userSelect: "none" },
-      onDblclick: () => revealFirmwarePath(record.path),
-    }),
-  },
-  {
-    title: i18n.global.t("flash.address"),
-    dataIndex: "address",
-    key: "address",
-    width: 110,
-  },
-  {
-    title: i18n.global.t("flash.size"),
-    dataIndex: "size",
-    key: "size",
-    width: 80,
-  },
-  {
-    title: i18n.global.t("flash.action"),
-    key: "action",
-    width: 150,
-  },
-]);
-
-if (firmwareList.value.length > 0) {
-  flashCheckOption.value.selectAll = true;
+function ready(files: Firmware[]) {
+  if (busy.value) return false;
+  if (!files.length) {
+    message.warning(t(firmwareList.value.length ? "flash.dialog.selectOneFirmware" : "flash.dialog.addFirmware"));
+    return false;
+  }
+  if (files.some((x) => !x.path.trim())) {
+    message.warning(t("flash.dialog.inputPath"));
+    return false;
+  }
+  if (files.some((x) => !validAddress(x.address))) {
+    message.warning(t("workspace.invalid"));
+    return false;
+  }
+  return true;
 }
 
-watch(
-  () => firmwareList.value.map((i) => i.check),
-  (checks) => {
-    const checkedCount = checks.filter(Boolean).length;
-    const total = checks.length;
-
-    if (total === 0) {
-      flashCheckOption.value.selectAll = false;
-      flashCheckOption.value.indeterminate = false;
-      return;
-    }
-
-    if (checkedCount === total) {
-      flashCheckOption.value.selectAll = true;
-      flashCheckOption.value.indeterminate = false;
-    } else if (checkedCount === 0) {
-      flashCheckOption.value.selectAll = false;
-      flashCheckOption.value.indeterminate = false;
-    } else {
-      flashCheckOption.value.selectAll = false;
-      flashCheckOption.value.indeterminate = true;
-    }
-  },
-  { immediate: true }
-);
-
-function getPort(): string | null {
-  const port = usePortStore().selectedPort;
-  if (!port) {
-    message.warning(i18n.global.t("flash.noPort"));
-    return null;
-  }
-  return port;
+function segments(files: Firmware[]) {
+  return files.map(({ path, address }) => ({ path, offset: address.trim() }));
 }
 
-const flash = async () => {
-  if (busy.value) {
-    return;
-  }
-  const port = getPort();
-  if (!port) {
-    return;
-  }
-
-  const items = firmwareList.value
-    .filter((x) => x.check)
-    .map((x) => ({ offset: x.address, path: x.path }));
-
-  flashing.value = true;
-  try {
-    await runEsptoolWriteFlash(port, selectedBaud.value, items, {
-      flashMode: selectedMode.value,
-      eraseAll: eraseChecked.value,
-    });
-  } catch (e) {
-    reportEspflashError(e, "flash.flashFailed");
-  } finally {
-    flashing.value = false;
-  }
-};
-
-async function runEraseFlash() {
+async function withPort(erase: boolean, action: (port: string) => Promise<void>, writing = false) {
   if (busy.value) return;
-  flashing.value = true;
-  try {
-    await eraseFlash();
-  } finally {
-    flashing.value = false;
+  const port = portStore.selectedPort;
+  if (!port) {
+    message.warning(t("flash.noPort"));
+    return;
   }
+  if (erase && !(await confirmErase(port, writing))) return;
+  if (port !== portStore.selectedPort || busy.value) return;
+  await action(port);
 }
 
-async function runReadFlash() {
-  if (busy.value) return;
-  flashing.value = true;
-  try {
-    await readFlash();
-  } finally {
-    flashing.value = false;
-  }
+function flash(files: Firmware[]) {
+  if (!ready(files)) return;
+  const items = segments(files);
+  const baud = selectedBaud.value;
+  const options = { flashMode: selectedMode.value, eraseAll: eraseChecked.value };
+  return withPort(options.eraseAll, async (port) => {
+    flashing.value = true;
+    try {
+      await writeFlash(port, baud, items, options);
+    } catch (error) {
+      reportEspflashError(error, "flash.flashFailed");
+    } finally {
+      flashing.value = false;
+    }
+  }, true);
 }
 
-const merge = async () => {
+function runQuickAction(action: "read" | "erase") {
+  return withPort(action === "erase", async (port) => {
+    quickAction.value = action;
+    try {
+      if (action === "erase") await eraseFlash(port);
+      else await readFlash(port);
+    } finally {
+      quickAction.value = null;
+    }
+  });
+}
+
+function merge() {
+  if (!ready(selected.value)) return;
   mergeFileName.value = `merge-bin-${formatCompactTimestamp()}.bin`;
   mergeModalOpen.value = true;
-};
+}
 
 /** 规范化用户输入的合并文件名 */
 function normalizeMergeFileName(raw: string): string | null {
@@ -347,13 +326,12 @@ function normalizeMergeFileName(raw: string): string | null {
 }
 
 const confirmMerge = async () => {
-  if (flashing.value || exporting.value || merging.value) {
-    return Promise.reject();
-  }
+  if (!ready(selected.value)) return;
+  const items = segments(selected.value);
   const name = normalizeMergeFileName(mergeFileName.value);
   if (!name) {
-    message.warning(i18n.global.t("flash.dialog.inputMergeName"));
-    return Promise.reject();
+    message.warning(t("flash.dialog.inputMergeName"));
+    return;
   }
 
   merging.value = true;
@@ -361,273 +339,91 @@ const confirmMerge = async () => {
     const { joinTempWorkDir } = await import("@/utils/tempWorkDir");
     const filename = await joinTempWorkDir("firmware", name);
 
-    await mergeBin(
-      filename,
-      firmwareList.value
-        .filter((x) => x.check)
-        .map((x) => ({ offset: x.address, path: x.path }))
-    );
+    await mergeBin(filename, items);
     await openFileInExplorer(filename);
     mergeModalOpen.value = false;
   } catch (e) {
     reportEspflashError(e, "flash.mergeFailed");
-    return Promise.reject();
+    return;
   } finally {
     merging.value = false;
   }
 };
 
-function assertReadySelection(): Firmware[] | null {
-  if (firmwareList.value.length === 0) {
-    message.warning(i18n.global.t("flash.dialog.addFirmware"));
-    return null;
-  }
-
-  const selected = firmwareList.value.filter((x) => x.check);
-  if (selected.length === 0) {
-    message.warning(i18n.global.t("flash.dialog.selectOneFirmware"));
-    return null;
-  }
-
-  const missingAddress = selected.filter((x) => x.address === "");
-  if (missingAddress.length > 0) {
-    message.warning(i18n.global.t("flash.dialog.inputAddress"));
-    highlightEmptyAddresses(missingAddress);
-    return null;
-  }
-
-  if (selected.some((x) => x.path === "")) {
-    message.warning(i18n.global.t("flash.dialog.inputPath"));
-    return null;
-  }
-
-  return selected;
-}
-
-const handle = (action: () => void | Promise<void>) => {
-  if (!assertReadySelection()) {
-    return;
-  }
-  void Promise.resolve(action()).catch(() => {
-    /* errors surfaced by action */
-  });
-};
-
-/** 导出勾选的固件到所选文件夹：文件名_{地址}.扩展名 */
-const exportAll = async () => {
-  const selected = assertReadySelection();
-  if (!selected) {
-    return;
-  }
-
+async function exportAll() {
+  if (!ready(selected.value)) return;
+  const files = selected.value.map((file) => ({ ...file }));
   exporting.value = true;
   try {
-    const dir = await exportFirmwareFilesToDir(selected);
+    const dir = await exportFirmwareFilesToDir(files);
     if (!dir) {
       return;
     }
     message.success(
-      i18n.global.t("flash.exportSuccess", {
-        n: selected.length,
+      t("flash.exportSuccess", {
+        n: files.length,
         path: dir,
       })
     );
     await openDirectoryInExplorer(dir);
   } catch {
-    message.error(i18n.global.t("flash.exportFailed"));
+    message.error(t("flash.exportFailed"));
   } finally {
     exporting.value = false;
   }
 };
 
-const removeFirmwareBtn = (item: Firmware) => {
-  firmwareList.value = firmwareList.value.filter(
-    (x: Firmware) => x.path != item.path
-  );
-
-  const checkedCount = firmwareList.value.filter((x) => x.check).length;
-  const total = firmwareList.value.length;
-
-  if (checkedCount === 0 || total === 0) {
-    flashCheckOption.value.indeterminate = false;
-    flashCheckOption.value.selectAll = false;
-  } else if (checkedCount === total) {
-    flashCheckOption.value.selectAll = true;
-    flashCheckOption.value.indeterminate = false;
-  }
-};
-
-const flashFirmwareBtn = async (item: Firmware) => {
-  if (busy.value) {
-    return;
-  }
-  if (item.address === "") {
-    message.warning(i18n.global.t("flash.dialog.inputAddress"));
-    highlightEmptyAddresses([item]);
-    return;
-  }
-  const port = getPort();
-  if (!port) {
-    return;
-  }
-
-  flashing.value = true;
+async function browse() {
+  if (busy.value) return;
   try {
-    await runEsptoolWriteFlash(
-      port,
-      selectedBaud.value,
-      [{ offset: item.address, path: item.path }],
-      {
-        flashMode: selectedMode.value,
-        eraseAll: eraseChecked.value,
-      }
-    );
-  } catch (e) {
-    reportEspflashError(e, "flash.flashFailed");
-  } finally {
-    flashing.value = false;
+    const paths = await open({
+      multiple: true,
+      filters: [
+        { name: "Firmware / Config", extensions: ["bin", "json"] },
+        { name: "All", extensions: ["*"] },
+      ],
+    });
+    if (paths) await uploadHandle(Array.isArray(paths) ? paths : [paths]);
+  } catch {
+    message.error(t("workspace.failed"));
   }
-};
-
-async function ensureCurrentDir() {
-  if (!currentDir.value) {
-    currentDir.value = await getCurrentDir();
-  }
-  return currentDir.value;
 }
 
-onMounted(async () => {
-  await ensureCurrentDir();
-});
-
-const uploadHandle = async (paths: string | string[]) => {
-  const pathList = Array.isArray(paths) ? paths : [paths];
-  if (pathList.length === 0) {
-    return;
-  }
-  const filename = pathList[0].replace(/^.*[\\/]/, "").toLowerCase();
-
-  if (
-    pathList.length === 1 &&
-    (filename === CONFIG_FILENAMES.idf ||
-      filename === CONFIG_FILENAMES.platformio)
-  ) {
-    try {
-      const ok = await applyFlashConfig(pathList[0]);
-      if (ok) {
-        historyStore.addPath(pathList[0]);
-        flashCheckOption.value.selectAll = true;
-      }
-    } catch {
-      message.error(i18n.global.t("firmware.importFailed"));
+async function uploadHandle(paths: string[]) {
+  dragging.value = false;
+  if (!paths.length || busy.value) return;
+  importing.value = true;
+  try {
+    const name = basename(paths[0]).toLowerCase();
+    if (paths.length === 1 && (name === CONFIG_FILENAMES.idf || name === CONFIG_FILENAMES.platformio)) {
+      if (await applyFlashConfig(paths[0])) historyStore.addPath(paths[0]);
+      return;
     }
-    return;
+    if (paths.some((path) => /\.json$/i.test(path))) {
+      message.warning(t("workspace.accept"));
+      return;
+    }
+    const results = await Promise.allSettled(paths.map(async (path) => {
+      const file = await getFileInfo(path);
+      if (!file.isFile || !file.len) return null;
+      return { path, bytes: file.len, size: formatBytes(file.len), check: true, address: addressFromFile(path) };
+    }));
+    const files = results.flatMap((result) =>
+      result.status === "fulfilled" && result.value ? [result.value] : []
+    );
+    if (files.length !== paths.length) message.warning(t("workspace.failed"));
+    firmwareList.value.push(...files);
+  } catch {
+    message.error(t("firmware.importFailed"));
+  } finally {
+    importing.value = false;
   }
+}
 
-  await Promise.all(
-    pathList.map(async (item) => {
-      try {
-        const fileInfo = await getFileInfo(item);
-        if (!fileInfo.isFile) {
-          return;
-        }
-
-        const address = item.match(/0x[\da-f]+/gi);
-        firmwareList.value.push({
-          size: formatBytes(fileInfo.len),
-          check: true,
-          path: item,
-          address: address?.[0] ?? "",
-        });
-      } catch {
-        /* skip unreadable path */
-      }
-    })
-  );
-};
-
-const flashCheckAllChange = () => {
-  if (firmwareList.value.length === 0) {
-    flashCheckOption.value.selectAll = false;
-    return;
-  }
-
-  const allChecked =
-    firmwareList.value.filter((x) => x.check).length ===
-    firmwareList.value.length;
-
-  firmwareList.value.forEach((item) => {
-    item.check = !allChecked;
-  });
-  flashCheckOption.value.selectAll = !allChecked;
-  flashCheckOption.value.indeterminate = false;
-};
+useTauriDragDrop({
+  onDrop: uploadHandle,
+  onEnter: () => { dragging.value = !busy.value; },
+  onLeave: () => { dragging.value = false; },
+});
 </script>
-<style scoped>
-.flash-page {
-  padding: 12px 16px;
-}
-
-.flash-toolbar {
-  margin-bottom: 12px;
-  padding: 12px 14px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-}
-
-.flash-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.flash-row-actions a.is-disabled {
-  opacity: 0.4;
-  pointer-events: none;
-  cursor: not-allowed;
-}
-
-.flash-row-actions__sep {
-  color: rgba(255, 255, 255, 0.25);
-  user-select: none;
-}
-
-.flash-footer {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-}
-
-.flash-footer :deep(.ant-btn) {
-  flex: 1;
-  height: 36px;
-  text-align: center;
-}
-
-.merge-name-hint {
-  margin: 0 0 10px;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 13px;
-}
-
-.address-input--alert {
-  animation: address-alert-blink 0.55s ease-in-out 3;
-}
-
-@keyframes address-alert-blink {
-  0%,
-  100% {
-    background-color: rgba(255, 77, 79, 0);
-  }
-  50% {
-    background-color: rgba(255, 77, 79, 0.45);
-  }
-}
-</style>
+<style scoped src="./flash.css"></style>

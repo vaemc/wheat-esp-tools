@@ -33,7 +33,7 @@
           v-if="!loading && filteredItems.length === 0"
           class="firmware-empty"
         >
-          <PlaceholderHint :text="$t('firmware.emptyLocal')" />
+          <PlaceholderHint :text="emptyText" />
           <a-button type="primary" size="small" @click="openFirmwareDir">
             {{ $t("firmware.openFolder") }}
           </a-button>
@@ -103,8 +103,14 @@ import { useLocalFirmware } from "../composables/useLocalFirmware";
 const { t } = useI18n();
 const flashOptions = useFlashOptions();
 const { flashFirmware } = useQuickFlash(flashOptions);
-const { keyword, filteredItems, loading, firmwareDir, refresh, remove } =
+const { items, keyword, filteredItems, loading, firmwareDir, refresh, remove } =
   useLocalFirmware();
+
+const emptyText = computed(() =>
+  items.value.length > 0 && keyword.value.trim()
+    ? t("firmware.searchEmpty")
+    : t("firmware.emptyLocal")
+);
 
 const flashingPath = ref<string | null>(null);
 const page = ref(1);
@@ -117,6 +123,13 @@ const pagedItems = computed(() => {
 
 watch(keyword, () => {
   page.value = 1;
+});
+
+watch(filteredItems, (list) => {
+  const maxPage = Math.max(1, Math.ceil(list.length / pageSize));
+  if (page.value > maxPage) {
+    page.value = maxPage;
+  }
 });
 
 function openFirmwareDir() {

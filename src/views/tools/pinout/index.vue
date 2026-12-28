@@ -74,14 +74,14 @@ const { chip, layout, pins } = storeToRefs(store);
   --pinout-bg-0: #0a0e1a;
   --pinout-bg-1: #111729;
   --pinout-bg-2: #1a2238;
-  --pinout-bg-glass: rgba(26, 34, 56, 0.65);
+  --pinout-bg-glass: var(--panel);
   --pinout-border: rgba(148, 163, 184, 0.18);
   --pinout-border-strong: rgba(148, 163, 184, 0.32);
   --pinout-text-0: #f1f5f9;
   --pinout-text-1: #cbd5e1;
   --pinout-text-2: #94a3b8;
   --pinout-text-3: #64748b;
-  --pinout-accent: #38bdf8;
+  --pinout-accent: #82afff;
   --pinout-accent-2: #818cf8;
   --pinout-radius: 14px;
   /* 子组件兼容别名 */
@@ -107,23 +107,7 @@ const { chip, layout, pins } = storeToRefs(store);
   width: 100%;
   padding: clamp(10px, 1.2vw, 20px);
   gap: clamp(10px, 1vw, 16px);
-  background:
-    radial-gradient(
-      1200px 800px at 8% -10%,
-      rgba(56, 189, 248, 0.18),
-      transparent 60%
-    ),
-    radial-gradient(
-      900px 600px at 100% 0%,
-      rgba(129, 140, 248, 0.16),
-      transparent 60%
-    ),
-    radial-gradient(
-      800px 500px at 50% 110%,
-      rgba(236, 72, 153, 0.12),
-      transparent 60%
-    ),
-    linear-gradient(180deg, var(--pinout-bg-0) 0%, var(--pinout-bg-1) 100%);
+  background: var(--canvas);
   color: var(--pinout-text-0);
   font-family:
     "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system,

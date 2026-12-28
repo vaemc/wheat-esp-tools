@@ -1,11 +1,9 @@
+import { eraseRegion, readFlash, writeFlash } from "@/utils/espflash";
 import { computed, ref, shallowRef } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { readFile, writeFile } from "@tauri-apps/plugin-fs";
 import { nowMs } from "@/utils/datetime";
 import { openFileInExplorer } from "@/utils/common";
-import { runEsptoolEraseRegion } from "@/utils/esptoolErase";
-import { runEsptoolReadFlash } from "@/utils/esptoolRead";
-import { runEsptoolWriteFlash } from "@/utils/esptoolWrite";
 import {
   findOtaAppPartitions,
   findOtadataPartition,
@@ -69,7 +67,7 @@ export function useOtaTool() {
     options: { before?: string; after?: string } = {}
   ): Promise<Uint8Array> {
     const path = await tempPath(fileName);
-    await runEsptoolReadFlash(
+    await readFlash(
       port,
       baudRate.value,
       formatHexForEsptool(offset),
@@ -167,7 +165,7 @@ export function useOtaTool() {
     }
     loading.value = true;
     try {
-      await runEsptoolEraseRegion(
+      await eraseRegion(
         port,
         baudRate.value,
         formatHexForEsptool(otadata.offset),
@@ -206,7 +204,7 @@ export function useOtaTool() {
       const next = buildSwitchedOtadata(raw, target, otaApps.value);
       const path = await tempPath(`otadata-switch-${nowMs()}.bin`);
       await writeFile(path, next);
-      await runEsptoolWriteFlash(
+      await writeFlash(
         port,
         baudRate.value,
         [{ offset: formatHexForEsptool(otadata.offset), path }],
@@ -235,7 +233,7 @@ export function useOtaTool() {
       const path = await tempPath(
         `ota_${otaSlotOf(target)}-${nowMs()}.bin`
       );
-      await runEsptoolReadFlash(
+      await readFlash(
         port,
         baudRate.value,
         formatHexForEsptool(target.offset),
@@ -260,7 +258,7 @@ export function useOtaTool() {
     }
     loading.value = true;
     try {
-      await runEsptoolWriteFlash(
+      await writeFlash(
         port,
         baudRate.value,
         [{ offset: formatHexForEsptool(target.offset), path: inputPath }],
@@ -293,7 +291,7 @@ export function useOtaTool() {
     }
     loading.value = true;
     try {
-      await runEsptoolEraseRegion(
+      await eraseRegion(
         port,
         baudRate.value,
         formatHexForEsptool(target.offset),

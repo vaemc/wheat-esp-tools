@@ -108,7 +108,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import BleDeviceTable from "./components/BleDeviceTable.vue";
 import ClassicBtDeviceTable from "./components/ClassicBtDeviceTable.vue";
@@ -135,7 +135,6 @@ const {
   clearDevices: clearBleDevices,
   toggleScan: toggleBleScan,
   stopScan: stopBleScan,
-  setupListener: setupBleListener,
 } = useBleScanner();
 
 const {
@@ -147,7 +146,6 @@ const {
   clearDevices: clearClassicDevices,
   toggleScan: toggleClassicScan,
   stopScan: stopClassicScan,
-  setupListener: setupClassicListener,
 } = useClassicBtScanner();
 
 const bleConn = useBleConnection();
@@ -222,11 +220,6 @@ async function onSendEcho(text: string) {
     /* logged */
   }
 }
-
-onMounted(() => {
-  setupBleListener();
-  setupClassicListener();
-});
 </script>
 <style scoped>
 .ble-page {
@@ -357,11 +350,12 @@ onMounted(() => {
   min-height: 0;
   overflow: auto;
 }
-@media (max-width: 1100px) {
+@media (max-width: 930px) {
   .ble-layout,
   .ble-layout.classic {
     grid-template-columns: 1fr;
   }
+  .ble-layout { overflow: auto; grid-auto-rows: minmax(360px, auto); }
   .ble-list {
     min-height: 360px;
   }

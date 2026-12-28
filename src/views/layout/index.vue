@@ -1,20 +1,25 @@
 <template>
   <div class="app-root">
-    <AppSider />
+    <AppSider :compact="compact" />
     <a-layout class="main-layout">
       <a-layout-header class="app-device-header">
-        <DeviceTopBar />
+        <DeviceTopBar>
+          <button
+            class="icon-button"
+            :title="$t(compact ? 'workspace.expand' : 'workspace.collapse')"
+            :aria-expanded="!compact"
+            @click="compact = !compact"
+          >
+            <MenuUnfoldOutlined v-if="compact" />
+            <MenuFoldOutlined v-else />
+          </button>
+          <h1>{{ $t($route.meta.titleKey || "menu.appName") }}</h1>
+        </DeviceTopBar>
       </a-layout-header>
       <a-layout-content class="app-main-content">
         <div class="app-main-scroll">
-          <!--
-            页面切换时通过 keep-alive 缓存组件实例，保留每个页面的本地状态
-            （读取的 NVS 数据、烧录列表、引脚视图筛选等都不会因切走再回来而丢失）。
-            注意：之前的 :key="route.fullPath" 会让每次切换都强制重建视图，与
-                  keep-alive 互斥，所以这里去掉。
-          -->
           <router-view v-slot="{ Component }">
-            <keep-alive :max="10">
+            <keep-alive>
               <component :is="Component" />
             </keep-alive>
           </router-view>
@@ -28,8 +33,9 @@
   </div>
 </template>
 <script setup lang="ts">
-import { onMounted, onUnmounted } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { onMounted, onUnmounted, ref } from "vue";
+import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons-vue";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { message } from "ant-design-vue";
 import Terminal from "@/components/Terminal.vue";
@@ -40,6 +46,11 @@ import i18n from "@/locales/i18n";
 import { useHistoryStore } from "@/stores/history";
 import { useImportToFlash } from "@/views/tools/firmware/composables/useImportToFlash";
 
+const narrow = window.matchMedia("(max-width: 1079px)");
+const compact = ref(narrow.matches);
+function syncSidebar() {
+  compact.value = narrow.matches;
+}
 const historyStore = useHistoryStore();
 const { importConfig } = useImportToFlash();
 let unlistenImport: UnlistenFn | null = null;
@@ -61,65 +72,45 @@ function importFromShell(path: string) {
   return importing;
 }
 
+let disposed = false;
 onMounted(async () => {
-  unlistenImport = await listen<string>("import-flash-config", (event) => {
-    void invoke("shell_take_pending_import");
-    void importFromShell(event.payload);
-  });
-  const pending = await invoke<string | null>("shell_take_pending_import");
-  if (pending) {
-    await importFromShell(pending);
+  narrow.addEventListener("change", syncSidebar);
+  if (!isTauri()) return;
+  try {
+    const off = await listen<string>("import-flash-config", (event) => {
+      if (disposed) return;
+      void invoke("shell_take_pending_import").catch(console.warn);
+      void importFromShell(event.payload);
+    });
+    if (disposed) {
+      off();
+      return;
+    }
+    unlistenImport = off;
+    const pending = await invoke<string | null>("shell_take_pending_import");
+    if (pending && !disposed) await importFromShell(pending);
+  } catch (error) {
+    console.warn("Shell import unavailable", error);
   }
 });
 
 onUnmounted(() => {
+  narrow.removeEventListener("change", syncSidebar);
+  disposed = true;
   unlistenImport?.();
 });
 </script>
 <style scoped>
 .app-root {
   display: flex;
-  flex-direction: row;
   height: 100vh;
   overflow: hidden;
+  background: var(--canvas);
 }
-
-.main-layout {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  height: 100vh;
-  overflow: hidden;
-  background: #141414;
-}
-
-.app-device-header {
-  flex-shrink: 0;
-  height: auto;
-  line-height: 1.5;
-  padding: 0;
-  background: transparent;
-}
-
-.app-main-content {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  background: #141414;
-}
-
-.app-main-scroll {
-  height: 100%;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.app-terminal {
-  flex-shrink: 0;
-  background: #141414;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
+.main-layout { min-width: 0; min-height: 0; background: transparent; }
+.app-device-header { height: auto; line-height: 1.5; padding: 0; background: var(--rail); }
+h1 { margin: 0; font-size: 19px; font-weight: 650; color: var(--text); white-space: nowrap; }
+.app-main-content { flex: 1; min-height: 0; overflow: hidden; }
+.app-main-scroll { height: 100%; overflow: auto; }
+.app-terminal { flex: none; background: #0b1016; border-top: 1px solid var(--line); }
 </style>

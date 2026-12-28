@@ -42,11 +42,11 @@ const anyActive = computed(() => activeCategories.value.size > 0);
         class="cat"
         :class="{ active: activeCategories.has(cat.id) }"
         :style="({ '--c': cat.color } as Record<string, string>)"
-        :title="cat.description"
+        :title="t('pinout.categories.' + cat.id + '.description')"
         @click="store.toggleCategory(cat.id)"
       >
         <span class="dot" />
-        <span class="label">{{ cat.label }}</span>
+        <span class="label">{{ t('pinout.categories.' + cat.id + '.label') }}</span>
         <span class="count mono">{{ counts.get(cat.id) ?? 0 }}</span>
       </button>
     </div>

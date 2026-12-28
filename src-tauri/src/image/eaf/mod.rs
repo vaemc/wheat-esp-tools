@@ -310,7 +310,7 @@ fn huffman_encode(data: &[u8]) -> (Vec<u8>, Vec<u8>) {
     for (&byte, code) in &codes {
         dict.push(byte);
         dict.push(code.len() as u8);
-        let byte_len = (code.len() + 7) / 8;
+        let byte_len = code.len().div_ceil(8);
         let value = u64::from_str_radix(code, 2).unwrap_or(0);
         for i in (0..byte_len).rev() {
             dict.push(((value >> (i * 8)) & 0xff) as u8);
@@ -366,7 +366,7 @@ fn build_frame_header(
 }
 
 fn pack_indices_4(indices: &[u8], width: u32, height: u32) -> Vec<u8> {
-    let row_bytes = ((width as usize) + 1) / 2;
+    let row_bytes = (width as usize).div_ceil(2);
     let mut out = vec![0u8; row_bytes * height as usize];
     for y in 0..height as usize {
         for x in (0..width as usize).step_by(2) {
@@ -453,7 +453,7 @@ where
 {
     let imgs: Vec<&RgbaImage> = frames.into_iter().collect();
     let n_frames = imgs.len().max(1);
-    let frame_stride = ((n_frames + 11) / 12).max(1);
+    let frame_stride = n_frames.div_ceil(12).max(1);
     let mut sample: Vec<u8> = Vec::with_capacity(256 * 1024);
     for (fi, img) in imgs.iter().enumerate() {
         if fi % frame_stride != 0 && fi + 1 != n_frames {
@@ -461,7 +461,7 @@ where
         }
         let raw = img.as_raw();
         let px = raw.len() / 4;
-        let pix_stride = ((px / 12_000).max(1)).min(8);
+        let pix_stride = (px / 12_000).clamp(1, 8);
         for pix in raw.chunks_exact(4).step_by(pix_stride) {
             sample.extend_from_slice(pix);
         }
@@ -495,7 +495,7 @@ fn encode_jpeg_frame(
 ) -> Result<Vec<u8>, String> {
     let width = img.width();
     let height = img.height();
-    let blocks = ((height + split_height - 1) / split_height) as u16;
+    let blocks = height.div_ceil(split_height) as u16;
     let mut chunks: Vec<Vec<u8>> = Vec::new();
     let mut lens: Vec<u32> = Vec::new();
 
@@ -533,7 +533,7 @@ fn encode_indexed_from_indices(
     bit_depth: u8,
     mode: &str,
 ) -> Vec<u8> {
-    let blocks = ((height + split_height - 1) / split_height) as u16;
+    let blocks = height.div_ceil(split_height) as u16;
     let mut chunks: Vec<Vec<u8>> = Vec::new();
     let mut lens: Vec<u32> = Vec::new();
 

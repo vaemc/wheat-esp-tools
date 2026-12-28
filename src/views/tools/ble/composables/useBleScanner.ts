@@ -12,7 +12,6 @@ import { message } from "ant-design-vue";
 import type { BleDevicePayload, BleDeviceRecord, BleFilterState } from "../types";
 import { bytesToHex } from "../utils/bleFormat";
 
-const appWindow = getCurrentWebviewWindow();
 
 const STALE_TTL_SEC = 10;
 const PRUNE_INTERVAL_MS = 1000;
@@ -224,9 +223,13 @@ export function useBleScanner() {
     }
   }
 
-  async function invokeStartWithRetry() {
+  let disposed = false;
+  let generation = 0;
+
+  async function invokeStartWithRetry(request: number) {
     let lastErr: unknown;
     for (let i = 0; i < RESTART_RETRY_MAX; i++) {
+      if (request !== generation) return;
       try {
         await invoke("start_ble_advertisement_scan");
         return;
@@ -246,12 +249,15 @@ export function useBleScanner() {
     if (scanning.value) {
       return;
     }
+    const request = ++generation;
     clearDevices();
     scanning.value = true;
     pruneTimer = setInterval(pruneStale, PRUNE_INTERVAL_MS);
     try {
-      await invokeStartWithRetry();
+      await setupListener();
+      await invokeStartWithRetry(request);
     } catch (err) {
+      if (request !== generation) return;
       scanning.value = false;
       clearTimers();
       message.error(
@@ -264,10 +270,11 @@ export function useBleScanner() {
     if (!scanning.value) {
       return;
     }
+    generation++;
     scanning.value = false;
     clearTimers();
     try {
-      await appWindow.emit("stop_ble_advertisement_scan", {});
+      await getCurrentWebviewWindow().emit("stop_ble_advertisement_scan", {});
     } catch {
       /* ignore */
     }
@@ -295,7 +302,7 @@ export function useBleScanner() {
           "ble_advertisement_scan_event",
           (event) => {
             const payload = parsePayload(event.payload);
-            if (payload) {
+            if (payload && scanning.value) {
               upsert(payload);
             }
           }
@@ -304,6 +311,7 @@ export function useBleScanner() {
         unlisten = null;
         throw err;
       } finally {
+        if (disposed) removeListeners();
         setupPromise = null;
       }
     })();
@@ -314,9 +322,14 @@ export function useBleScanner() {
     void stopScan();
   });
 
-  onUnmounted(() => {
+  function removeListeners() {
     unlisten?.();
     unlisten = null;
+  }
+
+  onUnmounted(() => {
+    disposed = true;
+    removeListeners();
     void stopScan();
   });
 
@@ -329,6 +342,5 @@ export function useBleScanner() {
     clearDevices,
     toggleScan,
     stopScan,
-    setupListener,
   };
 }

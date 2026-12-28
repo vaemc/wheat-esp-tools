@@ -1,8 +1,76 @@
 <template>
-  <div class="device-top-bar">
-    <div class="bar-section bar-port">
+  <div class="device-top-bar" :class="{ populated: allItems.length }">
+    <div class="bar-title"><slot /></div>
+    <div v-if="allItems.length" class="bar-stats">
+      <div
+        v-for="item in primaryItems"
+        :key="item.key"
+        class="stat-pill"
+        :class="`stat-pill--${item.key}`"
+        :title="item.value"
+      >
+        <span class="stat-label">{{ item.label }}</span>
+        <button
+          v-if="item.copy"
+          v-copy="item.value"
+          type="button"
+          class="stat-value stat-value--mono stat-value--copy"
+        >
+          {{ item.value }}
+        </button>
+        <span
+          v-else
+          class="stat-value"
+          :class="{ 'stat-value--mono': item.mono }"
+        >
+          {{ item.value }}
+        </span>
+      </div>
+      <a-popover
+        placement="bottomLeft"
+        trigger="click"
+        overlay-class-name="device-more-popover"
+      >
+        <template #content>
+          <div class="more-panel">
+            <div
+              v-for="item in allItems"
+              :key="item.key"
+              class="more-row"
+            >
+              <span class="more-label">{{ item.label }}</span>
+              <button
+                v-if="item.copy"
+                v-copy="item.value"
+                type="button"
+                class="more-value more-value--mono more-value--copy"
+              >
+                {{ item.value }}
+              </button>
+              <span
+                v-else
+                class="more-value"
+                :class="{ 'more-value--mono': item.mono }"
+              >
+                {{ item.value }}
+              </span>
+            </div>
+          </div>
+        </template>
+        <a-button type="text" class="more-btn" :title="$t('device.more')" :aria-label="$t('device.more')">
+          <span class="more-label">{{ $t("device.more") }}</span>
+          <DownOutlined class="more-btn-icon" />
+          <EllipsisOutlined class="more-btn-compact" />
+        </a-button>
+      </a-popover>
+    </div>
+    <div class="bar-controls">
+      <div class="port-state" :class="{ selected: selectedPort }">
+        {{ $t(selectedPort ? "workspace.selected" : "workspace.disconnected") }}
+      </div>
+      <ApiOutlined class="port-icon" :title="$t('workspace.serial')" />
       <a-select
-        v-model:value="selectedPort"
+        :value="selectedPort || undefined"
         class="port-select"
         :placeholder="$t('device.selectPort')"
         :loading="store.loadingPorts"
@@ -11,99 +79,32 @@
         show-search
         :filter-option="filterPort"
         @dropdown-visible-change="onDropdownOpen"
-        @change="onPortChange"
+        @change="store.onPortChange($event ?? '')"
       />
       <SerialPortDetailsPopover />
       <a-button
-        size="small"
         class="fetch-info-btn"
-        :disabled="!selectedPort"
+        :title="$t('device.refresh')"
+        :disabled="!selectedPort || flash.busy"
         :loading="store.loadingInfo"
         @click="store.refreshDeviceInfo()"
       >
+        <template #icon><ScanOutlined /></template>
         {{ $t("device.refresh") }}
       </a-button>
     </div>
-
-    <a-divider type="vertical" class="bar-divider" />
-
-    <a-spin :spinning="store.loadingInfo" class="bar-stats-spin">
-      <div v-if="primaryItems.length" class="bar-stats">
-        <div
-          v-for="item in primaryItems"
-          :key="item.key"
-          class="stat-pill"
-          :class="`stat-pill--${item.key}`"
-        >
-          <span class="stat-label">{{ item.label }}</span>
-          <span
-            v-if="item.copy"
-            v-copy
-            class="stat-value stat-value--mono stat-value--copy"
-          >
-            {{ item.value }}
-          </span>
-          <span
-            v-else
-            class="stat-value"
-            :class="{ 'stat-value--mono': item.mono }"
-          >
-            {{ item.value }}
-          </span>
-        </div>
-
-        <a-popover
-          v-if="extraItems.length"
-          placement="bottomLeft"
-          trigger="click"
-          overlay-class-name="device-more-popover"
-        >
-          <template #content>
-            <div class="more-panel">
-              <div
-                v-for="item in allItems"
-                :key="item.key"
-                class="more-row"
-              >
-                <span class="more-label">{{ item.label }}</span>
-                <span
-                  v-if="item.copy"
-                  v-copy
-                  class="more-value more-value--mono more-value--copy"
-                >
-                  {{ item.value }}
-                </span>
-                <span
-                  v-else
-                  class="more-value"
-                  :class="{ 'more-value--mono': item.mono }"
-                >
-                  {{ item.value }}
-                </span>
-              </div>
-            </div>
-          </template>
-          <a-button type="text" class="more-btn">
-            {{ $t("device.more") }}
-            <DownOutlined class="more-btn-icon" />
-          </a-button>
-        </a-popover>
-      </div>
-      <span v-else class="bar-placeholder">
-        {{
-          selectedPort ? $t("device.noInfo") : $t("device.selectPortHint")
-        }}
-      </span>
-    </a-spin>
   </div>
 </template>
 <script setup lang="ts">
 import { onMounted } from "vue";
-import { DownOutlined } from "@ant-design/icons-vue";
+import { useEspflashStore } from "@/stores/espflash";
+import { isTauri } from "@tauri-apps/api/core";
+import { ApiOutlined, ScanOutlined, DownOutlined, EllipsisOutlined } from "@ant-design/icons-vue";
 import SerialPortDetailsPopover from "@/components/SerialPortDetailsPopover.vue";
 import { useDeviceInfoDisplay } from "@/composables/useDeviceInfoDisplay";
 
-const { store, selectedPort, allItems, primaryItems, extraItems } =
+const flash = useEspflashStore();
+const { store, selectedPort, allItems, primaryItems } =
   useDeviceInfoDisplay();
 
 function filterPort(input: string, option?: { label?: string; value?: string }) {
@@ -117,163 +118,136 @@ function onDropdownOpen(open: boolean) {
   }
 }
 
-function onPortChange(value: string | undefined) {
-  if (value) {
-    store.onPortChange(value);
-  } else {
-    store.clearPort();
-  }
-}
-
 onMounted(() => {
-  store.refreshPortList(true);
+  if (isTauri()) void store.refreshPortList(true);
 });
 </script>
 <style scoped>
 .device-top-bar {
+  container: device / inline-size;
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 16px;
-  background: linear-gradient(
-    180deg,
-    rgba(36, 36, 36, 0.98) 0%,
-    rgba(22, 22, 22, 0.96) 100%
-  );
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+  gap: 16px;
+  min-height: 72px;
+  padding: 10px var(--gutter);
+  border-bottom: 1px solid var(--line);
 }
-.bar-section {
+.bar-title, .bar-controls, .bar-stats, .stat-pill, .port-state {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  white-space: nowrap;
 }
-.bar-port {
-  min-width: 0;
-}
-.port-select {
-  width: 168px;
-}
-.port-select :deep(.ant-select-selector) {
-  background: rgba(0, 0, 0, 0.28) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-}
-.fetch-info-btn {
-  flex-shrink: 0;
+.bar-title, .bar-controls { flex: none; gap: 10px; }
+.bar-controls { margin-left: auto; }
+.port-state {
+  gap: 9px;
   font-size: 12px;
-  background: rgba(22, 119, 255, 0.15);
-  border-color: rgba(22, 119, 255, 0.45);
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--muted);
+  padding-right: 18px;
+  border-right: 1px solid var(--line);
 }
-.fetch-info-btn:hover:not(:disabled) {
-  background: rgba(22, 119, 255, 0.28);
-  border-color: rgba(22, 119, 255, 0.65);
-  color: #fff;
+.port-state::before {
+  content: "";
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 9%, transparent);
 }
-.fetch-info-btn:disabled {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.25);
-}
-.bar-divider {
-  height: 28px;
-  margin: 0;
-  border-color: rgba(255, 255, 255, 0.12);
-  flex-shrink: 0;
-}
-.bar-stats-spin {
-  flex: 1;
-  min-width: 0;
-}
-.bar-stats-spin :deep(.ant-spin-container) {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
+.port-state.selected { color: var(--accent); }
+.port-icon { margin-left: 6px; font-size: 17px; color: var(--subtle); }
+.port-select { width: clamp(136px, 10vw, 190px); }
+.port-select :deep(.ant-select-selector) { background: var(--field); }
+.fetch-info-btn { font-size: 13px; }
+
+.populated .bar-title {
+  padding-right: 20px;
+  margin-right: 4px;
+  border-right: 1px solid var(--line);
 }
 .bar-stats {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
+  container: tags / inline-size;
+  flex: 1;
   min-width: 0;
+  gap: clamp(10px, 1.5cqi, 26px);
 }
 .stat-pill {
-  display: inline-flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  max-width: 280px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  line-height: 1.2;
+  gap: 8px;
+  min-width: 0;
+  line-height: 20px;
 }
-.stat-pill--chip {
-  border-color: rgba(22, 119, 255, 0.35);
-  background: rgba(22, 119, 255, 0.12);
-}
-.stat-pill--mac {
-  border-color: rgba(82, 196, 26, 0.35);
-  background: rgba(82, 196, 26, 0.1);
-}
-.stat-pill--flash {
-  border-color: rgba(250, 173, 20, 0.35);
-  background: rgba(250, 173, 20, 0.1);
-}
-.stat-pill--psram {
-  border-color: rgba(114, 46, 209, 0.4);
-  background: rgba(114, 46, 209, 0.12);
-}
+.stat-pill--chip { --tag: #86b7ff; }
+.stat-pill--mac { --tag: #7bdaab; }
+.stat-pill--flash { --tag: #ffc46b; }
+.stat-pill--psram { --tag: #c6a3ff; }
+.stat-pill--crystal { --tag: #71d4f0; }
 .stat-label {
-  flex-shrink: 0;
-  font-size: 11px;
-  line-height: 1.2;
-  color: rgba(255, 255, 255, 0.45);
-  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 6px;
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 13%, transparent);
+  font-size: 12px;
+  font-weight: 500;
 }
 .stat-value {
-  display: inline;
-  font-size: 12px;
-  line-height: 1.2;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.92);
-  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: hidden;
 }
-.stat-value--mono {
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 11px;
-}
-.stat-value--copy {
-  cursor: pointer;
-}
+.stat-value--mono { font: 13px var(--mono); }
+.stat-value--copy { cursor: copy; background: none; border: 0; padding: 0; }
+.stat-value--copy:is(:hover, :focus-visible) { color: var(--tag); }
 .more-btn {
-  height: 28px;
-  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  padding: 0 7px;
+  height: 30px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--subtle);
 }
-.more-btn:hover {
-  color: rgba(255, 255, 255, 0.88);
-  background: rgba(255, 255, 255, 0.06);
+.more-btn .more-btn-icon { font-size: 10px; margin: 0; }
+.more-btn .more-btn-compact { display: none; }
+@container device (max-width: 1250px) {
+  .populated .bar-title { padding-right: 16px; margin-right: 0; }
+  .populated .port-state { font-size: 0; gap: 0; padding: 0; border: 0; }
+  .populated .port-icon { display: none; }
+  .bar-controls { gap: 7px; }
+  .bar-stats { gap: 10px; }
 }
-.more-btn-icon {
-  font-size: 10px;
-  margin-left: 2px;
+@container device (max-width: 1060px) {
+  .populated .port-select { width: 110px; }
 }
-.bar-placeholder {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.38);
+@container device (max-width: 850px) {
+  .port-state, .port-icon { display: none; }
+  .port-select { width: 118px; }
 }
+@container device (max-width: 740px) {
+  .fetch-info-btn :deep(span:not(.anticon)) { display: none; }
+  .fetch-info-btn { width: 34px; padding: 0; }
+}
+@container tags (max-width: 750px) {
+  .stat-pill { gap: 5px; }
+  .stat-value { font-size: 12px; }
+  .stat-label { font-size: 11px; padding: 1px 5px; }
+}
+@container tags (max-width: 670px) { .stat-pill--psram { display: none; } }
+@container tags (max-width: 555px) {
+  .more-btn { width: 28px; padding: 0; justify-content: center; }
+  .more-btn .more-label, .more-btn .more-btn-icon { display: none; }
+  .more-btn .more-btn-compact { display: inline-flex; margin: 0; font-size: 17px; }
+}
+@container tags (max-width: 475px) { .stat-pill--crystal { display: none; } }
+@container tags (max-width: 375px) { .stat-pill--mac { display: none; } }
+@container tags (max-width: 240px) { .stat-pill--flash { display: none; } }
+@container tags (max-width: 155px) { .stat-pill { display: none; } }
 </style>
 <style>
 .device-more-popover .ant-popover-inner {
-  background: #1f1f1f;
+  background: var(--panel);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .device-more-popover .more-panel {
@@ -308,6 +282,11 @@ onMounted(() => {
   font-size: 11px;
 }
 .device-more-popover .more-value--copy {
-  cursor: pointer;
+  cursor: copy;
+  background: none;
+  padding: 0;
+  border: 0;
+  text-align: left;
 }
+.device-more-popover .more-value--copy:hover { color: var(--accent); }
 </style>

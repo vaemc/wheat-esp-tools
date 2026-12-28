@@ -15,7 +15,6 @@ import type {
   ClassicBtFilterState,
 } from "../types";
 
-const appWindow = getCurrentWebviewWindow();
 const FLUSH_MS = 150;
 
 function defaultFilter(): ClassicBtFilterState {
@@ -179,9 +178,13 @@ export function useClassicBtScanner() {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  async function invokeStartWithRetry() {
+  let disposed = false;
+  let generation = 0;
+
+  async function invokeStartWithRetry(request: number) {
     let lastErr: unknown;
     for (let i = 0; i < 8; i++) {
+      if (request !== generation) return;
       try {
         await invoke("start_classic_bluetooth_scan");
         return;
@@ -201,11 +204,14 @@ export function useClassicBtScanner() {
     if (scanning.value) {
       return;
     }
+    const request = ++generation;
     clearDevices();
     scanning.value = true;
     try {
-      await invokeStartWithRetry();
+      await setupListener();
+      await invokeStartWithRetry(request);
     } catch (err) {
+      if (request !== generation) return;
       scanning.value = false;
       clearFlushTimer();
       message.error(
@@ -218,10 +224,11 @@ export function useClassicBtScanner() {
     if (!scanning.value) {
       return;
     }
+    generation++;
     scanning.value = false;
     clearFlushTimer();
     try {
-      await appWindow.emit("stop_classic_bluetooth_scan", {});
+      await getCurrentWebviewWindow().emit("stop_classic_bluetooth_scan", {});
     } catch {
       /* ignore */
     }
@@ -250,7 +257,7 @@ export function useClassicBtScanner() {
             "classic_bluetooth_scan_event",
             (event) => {
               const payload = parsePayload(event.payload);
-              if (payload) {
+              if (payload && scanning.value) {
                 upsert(payload);
               }
             }
@@ -267,12 +274,10 @@ export function useClassicBtScanner() {
           );
         }
       } catch (err) {
-        unlisten?.();
-        unlisten = null;
-        unlistenError?.();
-        unlistenError = null;
+        removeListeners();
         throw err;
       } finally {
+        if (disposed) removeListeners();
         setupPromise = null;
       }
     })();
@@ -283,11 +288,16 @@ export function useClassicBtScanner() {
     void stopScan();
   });
 
-  onUnmounted(() => {
+  function removeListeners() {
     unlisten?.();
     unlisten = null;
     unlistenError?.();
     unlistenError = null;
+  }
+
+  onUnmounted(() => {
+    disposed = true;
+    removeListeners();
     void stopScan();
   });
 
@@ -300,6 +310,5 @@ export function useClassicBtScanner() {
     clearDevices,
     toggleScan,
     stopScan,
-    setupListener,
   };
 }
